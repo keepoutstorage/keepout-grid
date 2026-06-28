@@ -18,9 +18,9 @@ designs live alongside it as further config files.
 ## Repository layout
 
 ```
-config/billconch-v1.toml      # all baseplate parameters for the Billconch design
+config/billconch-v1.toml      # the INPUT FILE: all baseplate parameters for the Billconch design
 scripts/generate.py           # config -> OpenSCAD -> STL/3MF/OBJ (+ STEP via FreeCAD)
-scripts/mesh_to_step.py       # FreeCAD mesh->STEP helper
+scripts/mesh_to_step.py       # FreeCAD mesh->STEP helper (called by generate.py)
 vendor/gridflock/             # GridFlock + Gridfinity Rebuilt, pinned & vendored
 vendor/.gridflock-sha         # recorded upstream commit pins
 docs/measurements.md          # drawer measurements / fit record
@@ -29,30 +29,167 @@ dist/                         # generated output (gitignored)
 justfile                      # local commands
 ```
 
-## Prerequisites (local generation)
+---
 
-| Tool | Purpose | Install |
+## Quick start
+
+```bash
+git clone https://github.com/keepoutstorage/keepout-grid.git
+cd keepout-grid
+
+# install the prerequisites below (uv + an OpenSCAD nightly are the only must-haves),
+# then generate every format into dist/:
+just generate
+#   …or, without `just`:
+uv run scripts/generate.py config/billconch-v1.toml
+```
+
+That produces `dist/billconch-v1.stl`, `.3mf`, `.obj`, `.step`, and
+`BUILD_MANIFEST.txt`. If you haven't installed FreeCAD, use `just meshes` (or
+`--formats stl,3mf,obj`) to skip the STEP step.
+
+---
+
+## Prerequisites
+
+You do **not** need to install Python separately — `uv` provisions the correct
+Python (3.13) automatically the first time it runs.
+
+| Tool | Required? | Purpose |
 |---|---|---|
-| [uv](https://docs.astral.sh/uv) | runs Python tooling (pinned 3.13) + extracts SVG paths | `curl -LsSf https://astral.sh/uv/install.sh \| sh` |
-| [just](https://just.systems) | task runner (optional but convenient) | `brew install just` |
-| **OpenSCAD (development/nightly build)** | renders the model — **the stable release will not open GridFlock** | https://openscad.org/downloads.html#snapshots |
-| [FreeCAD](https://www.freecad.org) | STEP export only | `brew install --cask freecad` / apt |
+| **uv** | yes | runs the Python tooling and extracts the SVG puzzle paths |
+| **OpenSCAD — development/nightly build** | yes | renders the model. **The stable release cannot open GridFlock** (it uses newer language features). |
+| **FreeCAD** | only for STEP | converts the mesh to a STEP file |
+| **just** | optional | convenience task runner; every command has a plain fallback |
+
+### 1. uv
+
+- **macOS / Linux:** `curl -LsSf https://astral.sh/uv/install.sh | sh`
+- **Windows (PowerShell):** `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`
+
+Restart your shell, then confirm: `uv --version`.
+
+### 2. OpenSCAD (development/nightly build — required)
+
+> ⚠️ Use a **nightly / development snapshot**, not the stable 2021.01 release.
+> The stable build will fail to parse GridFlock. Downloads (look under "Development
+> Snapshots"): https://openscad.org/downloads.html#snapshots
+
+- **macOS (Homebrew):**
+  ```bash
+  brew install --cask openscad@snapshot
+  ```
+  The CLI binary lives inside the app bundle. Find it once and reuse it:
+  ```bash
+  export OPENSCAD="$(ls -d /Applications/OpenSCAD*.app/Contents/MacOS/OpenSCAD 2>/dev/null | head -1)"
+  "$OPENSCAD" --version    # should print a 2024-or-later dev build
+  ```
+- **Linux (Ubuntu/Debian) — nightly apt package:**
+  ```bash
+  wget -qO- https://files.openscad.org/OBS-Repository-Key.pub \
+    | sudo tee /etc/apt/trusted.gpg.d/obs-openscad-nightly.asc >/dev/null
+  echo 'deb https://download.opensuse.org/repositories/home:/t-paul/xUbuntu_24.04/ ./' \
+    | sudo tee /etc/apt/sources.list.d/openscad.list >/dev/null
+  sudo apt-get update && sudo apt-get install -y openscad-nightly
+  ```
+  This installs the binary as `openscad-nightly`, so set `OPENSCAD=openscad-nightly`
+  (see below). On other distros, download the nightly **AppImage** instead and point
+  `OPENSCAD` at it.
+- **Windows:** download the nightly `.exe`/zip from the link above and set
+  `OPENSCAD` to the full path of `openscad.exe` (run the commands from Git Bash or WSL).
+
+If your OpenSCAD is simply named `openscad` and is on your `PATH`, you don't need
+to set anything. Otherwise tell the generator where it is with the `OPENSCAD`
+environment variable (examples in [Generate locally](#generate-locally)).
+
+### 3. just (optional)
+
+- macOS: `brew install just` · Linux: `cargo install just` or your package manager · Windows: `winget install Casey.Just`
+
+Everything `just` does is shown as a plain command too, so this is optional.
+
+### 4. FreeCAD (only if you want the STEP file)
+
+- macOS: `brew install --cask freecad` — CLI at
+  `/Applications/FreeCAD.app/Contents/Resources/bin/freecadcmd`
+  (older builds: `/Applications/FreeCAD.app/Contents/MacOS/freecadcmd`)
+- Linux: `sudo apt-get install -y freecad` — provides `freecadcmd`
+- Windows: install FreeCAD and use `freecadcmd.exe` from its `bin` folder
+
+If `freecadcmd` isn't on your `PATH`, set the `FREECAD` environment variable to its
+full path. If FreeCAD is missing, `generate.py` simply **skips STEP with a warning**
+and still produces STL/3MF/OBJ.
+
+---
 
 ## Generate locally
 
+The **input file** is a TOML config under `config/` — `config/billconch-v1.toml`
+holds every GridFlock parameter, each documented inline. The workflow is: edit the
+config, run the generator, collect the files from `dist/`.
+
+**With `just`:**
 ```bash
-just setup       # one-time: extract puzzle-connector paths from the SVG
-just generate    # render stl, 3mf, obj, step + BUILD_MANIFEST.txt into dist/
-just meshes      # mesh formats only (no FreeCAD needed)
+just generate    # all formats (stl, 3mf, obj, step) — needs FreeCAD for step
+just meshes      # stl, 3mf, obj only (no FreeCAD required)
+just clean       # delete dist/
 ```
 
-If your OpenSCAD binary isn't named `openscad` (e.g. a nightly AppImage):
-
+**Without `just`:**
 ```bash
-OPENSCAD=/path/to/OpenSCAD-nightly.AppImage just generate
+uv run scripts/generate.py config/billconch-v1.toml                       # all formats
+uv run scripts/generate.py config/billconch-v1.toml --formats stl,3mf,obj # skip STEP
+```
+(The generator extracts the puzzle-connector paths from `puzzle.svg` automatically
+on first run, so there's no separate setup step. `just setup` does this manually if
+you ever need it.)
+
+**Pointing at a non-default OpenSCAD / FreeCAD binary:**
+```bash
+# macOS example (snapshot cask):
+OPENSCAD="$(ls -d /Applications/OpenSCAD*.app/Contents/MacOS/OpenSCAD | head -1)" just generate
+
+# Linux example (apt nightly):
+OPENSCAD=openscad-nightly just generate
+
+# also pinning FreeCAD's CLI (macOS example):
+OPENSCAD="…/OpenSCAD" FREECAD="/Applications/FreeCAD.app/Contents/Resources/bin/freecadcmd" \
+  uv run scripts/generate.py config/billconch-v1.toml
 ```
 
-Without `just`: `uv run scripts/generate.py config/billconch-v1.toml`.
+### What you should get
+
+After a successful run, `dist/` contains:
+
+```
+billconch-v1.stl        binary STL (authoritative print geometry)
+billconch-v1.3mf        3MF (slicer-ready)
+billconch-v1.obj        OBJ (general 3D tools)
+billconch-v1.step       STEP (CAD interchange; tessellated — see note below)
+BUILD_MANIFEST.txt      build date, engine versions, pinned commits, per-file SHA-256
+```
+
+Open `BUILD_MANIFEST.txt` to confirm the OpenSCAD version and commit pins that were
+used. A quick sanity check: the plate splits into bed-sized segments separated by
+~10 mm gaps, with puzzle connectors at the segment-edge intersections.
+
+---
+
+## Troubleshooting
+
+- **`openscad: command not found`, or a parse/syntax error like `unknown module` /
+  `WARNING: Ignoring unknown variable`** — you're either missing OpenSCAD or using
+  the **stable** release. Install a nightly (above) and set `OPENSCAD` to it.
+  Verify with `"$OPENSCAD" --version` (needs a 2024-or-later dev build).
+- **`WARNING: Can't get font sans-serif`** — harmless on a normal desktop OpenSCAD;
+  it only matters if your environment has no fonts, in which case the segment
+  numbering text is skipped. Install system fonts, or set `numbering = false` in the
+  config if you don't need it.
+- **STEP file missing / "FreeCAD not found"** — install FreeCAD and/or set `FREECAD`
+  to its `freecadcmd` path, or use `just meshes` to skip STEP intentionally.
+- **`uv` downloads Python on first run** — expected; it caches it afterward.
+
+---
 
 ## Releases (automated)
 
@@ -77,10 +214,11 @@ authoritative print geometry**.
 
 ## Customising the design
 
-Edit `config/billconch-v1.toml`. Lock `plate_size` and `edge_adjust` (the drawer-fit
-trim border) from the physical test-fit trim piece — see
-[docs/measurements.md](docs/measurements.md). For a new design, copy to
-`config/<name>.toml`, change `design_name`, and pass it to the generator.
+Edit the input file `config/billconch-v1.toml`. The two values to lock from the
+physical test-fit trim piece are `plate_size` and `edge_adjust` (the drawer-fit trim
+border) — see [docs/measurements.md](docs/measurements.md). For a new design, copy
+the file to `config/<name>.toml`, change `design_name`, and pass it to the
+generator: `uv run scripts/generate.py config/<name>.toml`.
 
 ## Attribution
 
