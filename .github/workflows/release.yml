@@ -1,0 +1,94 @@
+name: Build & release baseplate
+
+# Builds the Billconch baseplate in all formats and attaches a single zip
+# package to the GitHub Release. Triggered when you push a version tag (vX.Y.Z).
+# A manual run (workflow_dispatch) builds the package and uploads it as a
+# workflow artifact instead of creating a release (useful for dry runs).
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      config:
+        description: "Config file under config/ (without .toml)"
+        default: "billconch-v1"
+
+permissions:
+  contents: write   # required to create the release / upload assets
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    env:
+      CONFIG: ${{ github.event.inputs.config || 'billconch-v1' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
+
+      # --- OpenSCAD (development/nightly build — required by GridFlock) ---
+      # Pinned to the OpenSUSE OBS nightly apt repo for Ubuntu 24.04.
+      # For byte-exact reproducibility you can instead download a specific dated
+      # AppImage from https://files.openscad.org/snapshots/ and point OPENSCAD at it.
+      # The exact engine version used is always recorded in dist/BUILD_MANIFEST.txt.
+      - name: Install OpenSCAD nightly
+        run: |
+          set -eux
+          wget -qO- https://files.openscad.org/OBS-Repository-Key.pub \
+            | sudo tee /etc/apt/trusted.gpg.d/obs-openscad-nightly.asc >/dev/null
+          echo 'deb https://download.opensuse.org/repositories/home:/t-paul/xUbuntu_24.04/ ./' \
+            | sudo tee /etc/apt/sources.list.d/openscad.list >/dev/null
+          sudo apt-get update
+          sudo apt-get install -y openscad-nightly xvfb
+
+      # --- FreeCAD (for the STEP export) ---
+      - name: Install FreeCAD
+        run: sudo apt-get install -y freecad
+
+      - name: Resolve FreeCAD CLI binary
+        run: |
+          if command -v freecadcmd >/dev/null; then echo "FREECAD=freecadcmd" >> "$GITHUB_ENV";
+          elif command -v FreeCADCmd >/dev/null; then echo "FREECAD=FreeCADCmd" >> "$GITHUB_ENV";
+          else echo "FREECAD=freecadcmd" >> "$GITHUB_ENV"; fi
+
+      - name: Generate baseplate (all formats)
+        env:
+          OPENSCAD: openscad-nightly
+        run: |
+          set -eux
+          xvfb-run -a uv run scripts/generate.py "config/${CONFIG}.toml"
+
+      - name: Package
+        id: pkg
+        run: |
+          set -eux
+          VER="${GITHUB_REF_NAME:-manual-$(date -u +%Y%m%d)}"
+          PKG="keepout-grid-${CONFIG}-${VER}"
+          mkdir -p "release/${PKG}"
+          cp dist/* "release/${PKG}/"
+          cp config/${CONFIG}.toml CREDITS.md "release/${PKG}/"
+          (cd release && zip -r "${PKG}.zip" "${PKG}")
+          echo "zip=release/${PKG}.zip" >> "$GITHUB_OUTPUT"
+          echo "name=${PKG}" >> "$GITHUB_OUTPUT"
+
+      # Tag push -> publish a Release with the package attached
+      - name: Create GitHub Release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ steps.pkg.outputs.zip }}
+          generate_release_notes: true
+          body: |
+            Generated Billconch baseplate package.
+            Formats: STL, 3MF, OBJ, STEP. See BUILD_MANIFEST.txt for exact
+            GridFlock / OpenSCAD versions and file checksums.
+
+      # Manual run -> just upload the package as an artifact
+      - name: Upload artifact (manual runs)
+        if: github.ref_type != 'tag'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.pkg.outputs.name }}
+          path: ${{ steps.pkg.outputs.zip }}

@@ -1,0 +1,189 @@
+# =============================================================================
+# Keepout Storage — Billconch baseplate, version v1
+# =============================================================================
+# This is the SINGLE SOURCE OF TRUTH for the baseplate geometry. Every GridFlock
+# parameter is listed here explicitly (nothing is left to GridFlock's internal
+# defaults) so the design is fully reproducible and reviewable.
+#
+# scripts/generate.py reads this file, converts each value to an OpenSCAD `-D`
+# flag, and renders vendor/gridflock/gridflock.scad into STL / 3MF / OBJ / STEP.
+#
+# Value types map to OpenSCAD as follows:
+#   42          -> 42            (number)
+#   0.9         -> 0.9           (number)
+#   true/false  -> true/false    (boolean)
+#   [371, 254]  -> [371, 254]    (vector)
+#   "sans-serif"-> "sans-serif"  (string)
+#
+# Section headers below are for human organisation only; generate.py flattens
+# every key into a single OpenSCAD namespace (GridFlock variable names are unique).
+# Comments after a value document GridFlock's own description + our rationale.
+# =============================================================================
+
+[meta]
+# Free-form, not passed to OpenSCAD. Used in the build manifest / output filename.
+design_name = "billconch-v1"
+
+# -----------------------------------------------------------------------------
+[size]
+# -----------------------------------------------------------------------------
+# *** MEASURE-AND-LOCK: set these two from the test-fit trim piece. ***
+# plate_size is the nominal overall footprint of the plate in mm [x, y].
+# The fine trim that makes it seat snugly in the Billconch drawer is applied
+# via `edge_adjust` in the [advanced] section (that is the "trim" border).
+plate_size = [371, 254]      # PLACEHOLDER — replace with measured drawer footprint.
+
+# Max segment size the printer can produce, in mm [x, y].
+# Bambu Lab X1C build volume is 256 x 256; 250 leaves margin for brim/adhesion.
+bed_size = [250, 250]
+
+# -----------------------------------------------------------------------------
+[magnets]
+# -----------------------------------------------------------------------------
+# v1 locking decision is open (magnet vs ClickGroove vs none). Default = none.
+# To use press-fit magnets, set magnets = true and review the values below.
+magnets = false              # Enable friction-fit magnets per cell.
+magnet_style = 1             # 0=Glue from top, 1=Press-Fit, 2=Glue from bottom
+magnet_frame_style = 1       # 0=Solid (NOT compatible with press-fit), 1=Round corners
+magnet_diameter = 5.9        # mm — magnet slot diameter
+magnet_height = 2.25         # mm — magnet slot height
+magnet_top = 0.5             # mm — wall above magnet (small = stronger)
+magnet_bottom = 0.75         # mm — floor below magnet (small = less filament)
+magnet_border = 2.0          # mm — horizontal strength of magnet frame
+magnet_release_width = 3.0   # mm — release slot width (0 disables)
+
+# -----------------------------------------------------------------------------
+[click_latch]
+# -----------------------------------------------------------------------------
+# Magnet-free locking. EXPERIMENTAL — plastic creeps over time (never PLA; PETG
+# better). To adopt ClickGroove as the locking standard, set click = true.
+click = false
+click_style = 1              # 0=Arc, 1=ClickGroove
+# --- Arc style (click_style = 0) ---
+click1_distance = 1.0        # mm into bin area
+click1_steepness = 1.0
+click1_outer_length = 30
+click1_inner_length = 0
+click1_height = 3.0
+click1_strength = 1.6
+click1_wall_strength = 1.0
+# --- ClickGroove style (click_style = 1) ---
+clickgroove_gap_length = 25
+clickgroove_tab_length = 10
+clickgroove_strength = 1.4
+clickgroove_wall_strength = 1.0
+clickgroove_depth = 0.9
+
+# -----------------------------------------------------------------------------
+[connectors_intersection]
+# -----------------------------------------------------------------------------
+# Puzzle connectors join segments after the plate is split for the bed.
+connector_intersection_puzzle = true   # Small connectors at cell intersections.
+intersection_puzzle_fit = 1            # 0=loose .. 1=tight (print-calibrated)
+
+# -----------------------------------------------------------------------------
+[connectors_edge]
+# -----------------------------------------------------------------------------
+connector_edge_puzzle = false          # Larger edge connectors (cleaner, harder to print)
+edge_puzzle_count = 1
+edge_puzzle_dim = [10, 2.5]
+edge_puzzle_dim_c = [3, 1.2]
+edge_puzzle_gap = 0.15
+edge_puzzle_magnet_border = true
+edge_puzzle_magnet_border_width = 2.5
+edge_puzzle_height_female = 2.25
+edge_puzzle_height_male_delta = 0.25
+
+# -----------------------------------------------------------------------------
+[filler]
+# -----------------------------------------------------------------------------
+# How to use leftover space when plate_size is not a clean multiple of 42mm.
+# Dynamic (2) consumes the remainder with one flexible cell — this, combined
+# with edge_adjust, is how the drawer-fit "trim" border is modelled.
+filler_x = 2                 # 0=None, 1=Integer fraction, 2=Dynamic
+filler_y = 2                 # 0=None, 1=Integer fraction, 2=Dynamic
+filler_fraction = [2, 2]     # used only in Integer-fraction mode (2 = half cells)
+filler_minimum_size = [15, 15]
+alignment = [0.5, 0.5]       # padding distribution per axis (0.5 = centred)
+
+# -----------------------------------------------------------------------------
+[numbering]
+# -----------------------------------------------------------------------------
+numbering = true             # Emboss segment numbers on the underside for assembly.
+number_depth = 0.5
+number_size = 3
+number_font = "sans-serif"
+number_squeeze_size = 2
+
+# -----------------------------------------------------------------------------
+[chamfer]
+# -----------------------------------------------------------------------------
+# Per-edge, clockwise: [north, east, south, west].
+bottom_chamfer = [0, 0, 0, 0]
+top_chamfer = [0, 0, 0, 0]
+
+# -----------------------------------------------------------------------------
+[plate_wall]
+# -----------------------------------------------------------------------------
+# Optional rim around the plate. Thickness is ADDED to plate_size.
+plate_wall_thickness = [0, 0, 0, 0]   # clockwise: north, east, south, west
+plate_wall_height = [0, 0]            # [above plate, below plate]
+
+# -----------------------------------------------------------------------------
+[vertical_screws]
+# -----------------------------------------------------------------------------
+vertical_screw_diameter = 3.2
+vertical_screw_countersink_top = [0, 0]   # [head dia, head height]
+vertical_screw_counterbore_top = [0, 0]
+vertical_screw_plate_corners = false
+vertical_screw_plate_corner_inset = [1, 1]
+vertical_screw_plate_edges = false
+vertical_screw_segment_corners = false
+vertical_screw_segment_corner_inset = [1, 1]
+vertical_screw_segment_edges = false
+vertical_screw_other = false
+
+# -----------------------------------------------------------------------------
+[thumb_screw]
+# -----------------------------------------------------------------------------
+# Gridfinity Refined-compatible. Requires solid_base > 0 or solid magnet frame.
+thumbscrews = false
+thumbscrew_diameter = 15.8
+
+# -----------------------------------------------------------------------------
+[segmentation]
+# -----------------------------------------------------------------------------
+x_segment_algorithm = 0      # 0=Ideal (equal segments), 1=Incremental (max-size first)
+y_row_count_first = [0, 0]   # override first-segment rows for odd/even columns (0 = auto)
+x_column_count_first = 0     # override first-segment columns (incremental only; 0 = auto)
+
+# -----------------------------------------------------------------------------
+[stacked_print]
+# -----------------------------------------------------------------------------
+# Print all segments in one job, stacked vertically. Off for the canonical plate.
+stacked_print = false
+stacked_print_layer_height = 0.2
+stacked_print_min_gap = 0.5
+stacked_print_duplicates = 1
+stacked_print_flip_first = 0    # 0=no flip, 1=flip E-W, 2=flip N-S
+stacked_print_flip = 1
+stacked_print_slice = 0.3
+
+# -----------------------------------------------------------------------------
+[advanced]
+# -----------------------------------------------------------------------------
+solid_base = 0               # mm — optional solid base under the grid (0 = none)
+plate_corner_radius = 4      # mm — 4 matches the Gridfinity cell radius (no gap)
+
+# *** MEASURE-AND-LOCK: the drawer-fit TRIM border. ***
+# Per-edge padding ADDED to plate_size, clockwise [north, east, south, west].
+# Positive grows the plate; negative trims it. Set from the test-fit trim piece
+# so the plate seats flush in the Billconch drawer.
+edge_adjust = [0, 0, 0, 0]   # PLACEHOLDER — set from measured trim fit.
+
+cell_override = ""           # advanced: per-cell content ("c"=cell,"s"=solid,"e"=empty)
+top_slice = 0                # mm cut off the top (useful when printing upside down)
+test_pattern = 0             # 0=None (leave 0 for production output)
+
+# Hidden/advanced rendering constant (rarely changed).
+click1_steps = 15            # resolution of the arc click latch

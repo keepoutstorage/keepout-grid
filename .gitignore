@@ -1,0 +1,10 @@
+# generated outputs
+/dist/
+# generated puzzle paths (re-created by `just setup` from puzzle.svg)
+/vendor/gridflock/paths/
+# python / uv
+__pycache__/
+*.pyc
+.venv/
+# OS
+.DS_Store
