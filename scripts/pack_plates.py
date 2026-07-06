@@ -51,8 +51,16 @@ REPO = Path(__file__).resolve().parent.parent
 # ---------------------------------------------------------------------------
 # Splitting
 # ---------------------------------------------------------------------------
-def split_segments(stl_path: Path, weld_digits: int = 4):
-    """Return the real segment bodies, largest first, recentred to z=0."""
+def split_segments(stl_path: Path, weld_digits: int = 6):
+    """Return the real segment bodies, largest first, recentred to z=0.
+
+    weld_digits controls the vertex-merge tolerance (10**-digits mm). It must be
+    fine enough NOT to collapse the fine puzzle-connector vertices: OpenSCAD emits
+    a manifold mesh, and a coarse weld (e.g. digits=4 = 0.1 µm) fuses distinct
+    connector vertices, corrupting a segment into a non-watertight shell with open
+    edges. digits=6 (1 nm) welds OpenSCAD's coincident duplicates cleanly while
+    leaving real geometry intact.
+    """
     mesh = trimesh.load(stl_path, process=False)
     mesh.merge_vertices(digits_vertex=weld_digits)
     parts = mesh.split(only_watertight=False)
@@ -62,9 +70,27 @@ def split_segments(stl_path: Path, weld_digits: int = 4):
     areas = [float(p.area) for p in parts]
     keep_threshold = max(areas) * 0.05
     segs = [p for p, a in zip(parts, areas) if a >= keep_threshold]
+    # Light cleanup so each segment is a clean closed solid (drop duplicate faces,
+    # fix winding). GridFlock's connector unions leave coincident faces; this keeps
+    # the shells watertight instead of non-manifold.
+    for s in segs:
+        s.update_faces(s.unique_faces())
+        s.remove_unreferenced_vertices()
+        trimesh.repair.fix_normals(s)
     # Largest footprint first (nicer numbering + better packing).
     segs.sort(key=lambda p: -(p.extents[0] * p.extents[1]))
     return segs
+
+
+def _open_edges(mesh: trimesh.Trimesh, weld_digits: int = 6) -> int:
+    """Count boundary (open) edges — edges used by exactly one face after welding.
+    These are the holes slicers report; non-manifold edges (shared by >2 faces)
+    are left out because GridFlock's connector unions create them harmlessly."""
+    m = mesh.copy()
+    m.merge_vertices(digits_vertex=weld_digits)
+    edges = np.sort(m.edges_sorted, axis=1)
+    _, counts = np.unique(edges, axis=0, return_counts=True)
+    return int((counts == 1).sum())
 
 
 def recentre_xy_floor(seg: trimesh.Trimesh) -> trimesh.Trimesh:
@@ -170,7 +196,7 @@ _RELS = (
 def _mesh_xml(seg: trimesh.Trimesh) -> str:
     v = seg.vertices
     f = seg.faces
-    vtx = "".join(f'<vertex x="{x:.5f}" y="{y:.5f}" z="{z:.5f}"/>' for x, y, z in v)
+    vtx = "".join(f'<vertex x="{x:.6f}" y="{y:.6f}" z="{z:.6f}"/>' for x, y, z in v)
     tri = "".join(f'<triangle v1="{a}" v2="{b}" v3="{c}"/>' for a, b, c in f)
     return f"<mesh><vertices>{vtx}</vertices><triangles>{tri}</triangles></mesh>"
 
@@ -328,13 +354,22 @@ def main() -> int:
 
     # 1) per-segment files, numeric suffix
     seg_centred = []
+    holed = []
     for i, seg in enumerate(segments, start=1):
         s = recentre_xy_floor(seg)
         seg_centred.append(s)
         out = outdir / f"{name}-{i}.stl"
         s.export(out)
         e = s.extents
-        print(f"  segment {i}: {e[0]:.1f} x {e[1]:.1f} x {e[2]:.1f} mm -> {out.name}")
+        open_edges = _open_edges(s)   # holes = the real slicer blocker
+        print(f"  segment {i}: {e[0]:.1f} x {e[1]:.1f} x {e[2]:.1f} mm, "
+              f"{open_edges} open edge(s) -> {out.name}")
+        if open_edges:
+            holed.append(i)
+    if holed:
+        print(f"  WARNING: segment(s) {holed} have OPEN EDGES (holes) — slicers will flag "
+              f"these. The vertex-weld tolerance (split_segments weld_digits) likely needs "
+              f"adjusting.")
 
     # 2) pack onto plates and write ONE consolidated Bambu project (all plates)
     placements, plate_count = pack(seg_centred, usable_w, usable_h, args.gap)
