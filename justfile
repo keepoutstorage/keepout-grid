@@ -3,7 +3,7 @@
 #           a development build of OpenSCAD, and (for STEP) FreeCAD.
 set shell := ["bash", "-eu", "-o", "pipefail", "-c"]
 
-config := "config/billconch-v1.toml"
+config := "config/billconch-50mm-v1.toml"
 
 # list available recipes
 default:
@@ -20,6 +20,10 @@ generate config=config: setup
 # generate only the native mesh formats (no FreeCAD/STEP required)
 meshes config=config: setup
     uv run scripts/generate.py {{config}} --formats stl,3mf,obj
+
+# split the baseplate into per-segment files + ONE multi-plate Bambu 3MF (max parts/plate)
+plates config=config: (meshes config)
+    uv run scripts/pack_plates.py {{config}}
 
 # remove generated outputs
 clean:

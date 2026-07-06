@@ -1,0 +1,188 @@
+# =============================================================================
+# Keepout Storage — Billconch baseplate, 50 mm grid, version v1
+# =============================================================================
+# Derived from the manually-developed Fusion 360 insert (reference/box_50mm.step).
+# Goals locked from that reference:
+#   * Total outer footprint held constant at 333.76 x 197.51 mm (fits the drawer).
+#   * Edge padding preserved: 16.88 mm left/right (sheet-metal lip clearance).
+#   * 50 mm grid cells (custom BASEPLATE_DIMENSIONS, not the 42 mm Gridfinity default).
+#   * NEW: a half-row (25 mm) added at the BACK so rear modules can overhang the lip,
+#     with the front padding reduced to make room (front 7.5 / back 15).
+# Pocket profile, corner radius and lip detail are intentionally allowed to differ
+# from the hand-made reference.
+#
+# This is the single source of truth for the Billconch baseplate geometry. For the
+# full description of any GridFlock parameter, see vendor/gridflock/gridflock.scad
+# and vendor/gridflock/README.md; the comments below call out our project-specific
+# choices and the 50 mm custom-cell setup.
+# =============================================================================
+
+[meta]
+design_name = "billconch-50mm-v1"
+
+# -----------------------------------------------------------------------------
+[grid]
+# -----------------------------------------------------------------------------
+# *** Cell size. *** GridFlock's documented custom-cell knob (see its justfile /
+# README, which override this via -D, e.g. [50, 33]). Overriding GRID_DIMENSIONS_MM
+# does NOT work — the layout reads BASEPLATE_DIMENSIONS. Verified: this yields a
+# true 50 mm cell pitch.
+BASEPLATE_DIMENSIONS = [50, 50]
+
+# -----------------------------------------------------------------------------
+[size]
+# -----------------------------------------------------------------------------
+# Cell area only (padding is added separately via edge_adjust below):
+#   x: 300 = 6 full columns x 50 mm
+#   y: 175 = 3 full rows (150) + 1 half-row (25) via the Y filler, back of drawer
+plate_size = [300, 175]
+
+# Target printer: Bambu Lab X1 Carbon (256 x 256 mm build plate). 250 leaves
+# brim/adhesion margin. Final plate is 333.76 x 197.50, so it splits into 2
+# bed-sized segments in X (~167 mm each) with no Y-split — both fit with room.
+bed_size = [250, 250]
+
+# -----------------------------------------------------------------------------
+[magnets]
+# -----------------------------------------------------------------------------
+magnets = false
+magnet_style = 1
+magnet_frame_style = 1
+magnet_diameter = 5.9
+magnet_height = 2.25
+magnet_top = 0.5
+magnet_bottom = 0.75
+magnet_border = 2.0
+magnet_release_width = 3.0
+
+# -----------------------------------------------------------------------------
+[click_latch]
+# -----------------------------------------------------------------------------
+click = false
+click_style = 1
+click1_distance = 1.0
+click1_steepness = 1.0
+click1_outer_length = 30
+click1_inner_length = 0
+click1_height = 3.0
+click1_strength = 1.6
+click1_wall_strength = 1.0
+clickgroove_gap_length = 25
+clickgroove_tab_length = 10
+clickgroove_strength = 1.4
+clickgroove_wall_strength = 1.0
+clickgroove_depth = 0.9
+
+# -----------------------------------------------------------------------------
+[connectors_intersection]
+# -----------------------------------------------------------------------------
+connector_intersection_puzzle = true
+intersection_puzzle_fit = 1
+
+# -----------------------------------------------------------------------------
+[connectors_edge]
+# -----------------------------------------------------------------------------
+connector_edge_puzzle = false
+edge_puzzle_count = 1
+edge_puzzle_dim = [10, 2.5]
+edge_puzzle_dim_c = [3, 1.2]
+edge_puzzle_gap = 0.15
+edge_puzzle_magnet_border = true
+edge_puzzle_magnet_border_width = 2.5
+edge_puzzle_height_female = 2.25
+edge_puzzle_height_male_delta = 0.25
+
+# -----------------------------------------------------------------------------
+[filler]
+# -----------------------------------------------------------------------------
+# X is an exact multiple of 50 (6 cells) -> no X filler.
+# Y is 3.5 cells -> integer-fraction filler with fraction 2 makes the 0.5 a HALF
+# row. alignment.y is tuned below so that half-row lands at the BACK (north).
+filler_x = 0                 # 0=None, 1=Integer fraction, 2=Dynamic
+filler_y = 1                 # 1=Integer fraction -> clean half cell (with fraction 2)
+filler_fraction = [2, 2]     # half-size partial cells
+filler_minimum_size = [15, 15]
+alignment = [0.5, 1.0]       # x centred; y=1.0 pushes the half-row to the back (north)
+
+# -----------------------------------------------------------------------------
+[numbering]
+# -----------------------------------------------------------------------------
+numbering = true
+number_depth = 0.5
+number_size = 3
+number_font = "sans-serif"
+number_squeeze_size = 2
+
+# -----------------------------------------------------------------------------
+[chamfer]
+# -----------------------------------------------------------------------------
+# 1.5 mm chamfer on ALL bottom edges (clockwise: north, east, south, west),
+# matching GridFlock's documented bottom_chamfer example. This bevels the plate's
+# bottom outer edge so it clears the rounded/non-square bottom inside corners of
+# the Billconch box and seats flat. Increase if the box fillet is larger than 1.5 mm.
+bottom_chamfer = [1.5, 1.5, 1.5, 1.5]
+top_chamfer = [0, 0, 0, 0]
+
+# -----------------------------------------------------------------------------
+[plate_wall]
+# -----------------------------------------------------------------------------
+plate_wall_thickness = [0, 0, 0, 0]
+plate_wall_height = [0, 0]
+
+# -----------------------------------------------------------------------------
+[vertical_screws]
+# -----------------------------------------------------------------------------
+vertical_screw_diameter = 3.2
+vertical_screw_countersink_top = [0, 0]
+vertical_screw_counterbore_top = [0, 0]
+vertical_screw_plate_corners = false
+vertical_screw_plate_corner_inset = [1, 1]
+vertical_screw_plate_edges = false
+vertical_screw_segment_corners = false
+vertical_screw_segment_corner_inset = [1, 1]
+vertical_screw_segment_edges = false
+vertical_screw_other = false
+
+# -----------------------------------------------------------------------------
+[thumb_screw]
+# -----------------------------------------------------------------------------
+thumbscrews = false
+thumbscrew_diameter = 15.8
+
+# -----------------------------------------------------------------------------
+[segmentation]
+# -----------------------------------------------------------------------------
+x_segment_algorithm = 0
+y_row_count_first = [0, 0]
+x_column_count_first = 0
+
+# -----------------------------------------------------------------------------
+[stacked_print]
+# -----------------------------------------------------------------------------
+stacked_print = false
+stacked_print_layer_height = 0.2
+stacked_print_min_gap = 0.5
+stacked_print_duplicates = 1
+stacked_print_flip_first = 0
+stacked_print_flip = 1
+stacked_print_slice = 0.3
+
+# -----------------------------------------------------------------------------
+[advanced]
+# -----------------------------------------------------------------------------
+solid_base = 0
+plate_corner_radius = 4      # may differ from the reference frame; tune later
+
+# *** Drawer-fit padding, per-edge, clockwise [north, east, south, west]. ***
+# Grows the cell area into the final footprint and sets the flat border:
+#   north (back)  +15.00   south (front) +7.50   east/west +16.626
+# East/west trimmed 0.254 mm each (0.01 in/side = 0.02 in total) off the flat
+# border; the 6x50 mm cell grid is unchanged (filler_x = 0, cells stay exact).
+# Final outer = [300 + 16.626*2, 175 + 15 + 7.5] = [333.252, 197.50] mm.
+edge_adjust = [15, 16.626, 7.5, 16.626]
+
+cell_override = ""
+top_slice = 0
+test_pattern = 0
+
+click1_steps = 15

@@ -5,7 +5,7 @@
 """
 Generate the Keepout Storage Billconch baseplate from a TOML parameter file.
 
-Reads a config (default: config/billconch-v1.toml), converts every parameter to
+Reads a config (default: config/billconch-50mm-v1.toml), converts every parameter to
 an OpenSCAD `-D` flag, and renders vendor/gridflock/gridflock.scad into the
 requested 3D formats. STL / 3MF / OBJ are produced natively by OpenSCAD; STEP is
 produced by converting the mesh with FreeCAD (a tessellated solid, not true
@@ -125,7 +125,7 @@ def read_sha(name: str) -> str:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("config", nargs="?", default=str(REPO / "config" / "billconch-v1.toml"))
+    ap.add_argument("config", nargs="?", default=str(REPO / "config" / "billconch-50mm-v1.toml"))
     ap.add_argument("--formats", default="stl,3mf,obj,step")
     ap.add_argument("--outdir", default=str(REPO / "dist"))
     ap.add_argument("--name", default=None, help="output base name (default: meta.design_name)")

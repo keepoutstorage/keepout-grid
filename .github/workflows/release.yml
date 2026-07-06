@@ -12,7 +12,7 @@ on:
     inputs:
       config:
         description: "Config file under config/ (without .toml)"
-        default: "billconch-v1"
+        default: "billconch-50mm-v1"
 
 permissions:
   contents: write   # required to create the release / upload assets
@@ -21,7 +21,7 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     env:
-      CONFIG: ${{ github.event.inputs.config || 'billconch-v1' }}
+      CONFIG: ${{ github.event.inputs.config || 'billconch-50mm-v1' }}
     steps:
       - uses: actions/checkout@v4
 

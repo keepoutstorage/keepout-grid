@@ -1,5 +1,7 @@
 # generated outputs
 /dist/
+# local CAD reference files (Fusion exports, frame measurements, etc.)
+/reference/
 # generated puzzle paths (re-created by `just setup` from puzzle.svg)
 /vendor/gridflock/paths/
 # python / uv

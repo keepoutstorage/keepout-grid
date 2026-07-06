@@ -1,7 +1,7 @@
 # Billconch drawer measurements & fit record
 
 This file records the physical measurements that drive the locked baseplate
-parameters in `config/billconch-v1.toml`. Update it whenever the fit is re-tested.
+parameters in `config/billconch-50mm-v1.toml`. Update it whenever the fit is re-tested.
 
 ## Source of truth: the test-fit trim piece
 
@@ -18,7 +18,7 @@ config.
 | Corner radius          | ____ mm | drawer interior corners |
 | Keep-out zones         | ____    | biometric mechanism, lid intrusion, etc. |
 
-## Locked config values (copy into config/billconch-v1.toml)
+## Locked config values (copy into config/billconch-50mm-v1.toml)
 
 | Config key | Value | Derivation |
 |---|---|---|

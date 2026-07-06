@@ -3,22 +3,22 @@
 Reproducible generator for **Keepout Storage** Gridfinity baseplates, built on
 [GridFlock](https://github.com/yawkat/GridFlock). One command regenerates a
 baseplate on any machine; every tagged release ships a package with all major 3D
-formats. The current production design is **Billconch v1**
-([`config/billconch-v1.toml`](config/billconch-v1.toml)); additional drawer
+formats. The current production design is **Billconch 50 mm v1**
+([`config/billconch-50mm-v1.toml`](config/billconch-50mm-v1.toml)); additional drawer
 designs live alongside it as further config files.
 
 ## What's locked in
 
-- **Design standard:** GridFlock baseplate (true 42 mm Gridfinity profile via Gridfinity Rebuilt).
+- **Design standard:** GridFlock baseplate on the Gridfinity Rebuilt engine, run with a custom 50 mm cell pitch (`BASEPLATE_DIMENSIONS = [50, 50]`) for the Billconch drawer.
 - **Pinned engine versions** (vendored — no network needed to build):
   - GridFlock `88657f6aa85d6a58f1e481ba58e73b5455452d7b`
   - Gridfinity Rebuilt `910e22d8607fd7f5f51ad5e5cbc5287a76810bfd`
-- **Single source of truth for geometry:** `config/billconch-v1.toml` — every GridFlock parameter, explicit and documented.
+- **Single source of truth for geometry:** `config/billconch-50mm-v1.toml` — every GridFlock parameter, explicit and documented.
 
 ## Repository layout
 
 ```
-config/billconch-v1.toml      # the INPUT FILE: all baseplate parameters for the Billconch design
+config/billconch-50mm-v1.toml      # the INPUT FILE: all baseplate parameters for the Billconch design
 scripts/generate.py           # config -> OpenSCAD -> STL/3MF/OBJ (+ STEP via FreeCAD)
 scripts/mesh_to_step.py       # FreeCAD mesh->STEP helper (called by generate.py)
 vendor/gridflock/             # GridFlock + Gridfinity Rebuilt, pinned & vendored
@@ -41,10 +41,10 @@ cd keepout-grid
 # then generate every format into dist/:
 just generate
 #   …or, without `just`:
-uv run scripts/generate.py config/billconch-v1.toml
+uv run scripts/generate.py config/billconch-50mm-v1.toml
 ```
 
-That produces `dist/billconch-v1.stl`, `.3mf`, `.obj`, `.step`, and
+That produces `dist/billconch-50mm-v1.stl`, `.3mf`, `.obj`, `.step`, and
 `BUILD_MANIFEST.txt`. If you haven't installed FreeCAD, use `just meshes` (or
 `--formats stl,3mf,obj`) to skip the STEP step.
 
@@ -124,7 +124,7 @@ and still produces STL/3MF/OBJ.
 
 ## Generate locally
 
-The **input file** is a TOML config under `config/` — `config/billconch-v1.toml`
+The **input file** is a TOML config under `config/` — `config/billconch-50mm-v1.toml`
 holds every GridFlock parameter, each documented inline. The workflow is: edit the
 config, run the generator, collect the files from `dist/`.
 
@@ -137,8 +137,8 @@ just clean       # delete dist/
 
 **Without `just`:**
 ```bash
-uv run scripts/generate.py config/billconch-v1.toml                       # all formats
-uv run scripts/generate.py config/billconch-v1.toml --formats stl,3mf,obj # skip STEP
+uv run scripts/generate.py config/billconch-50mm-v1.toml                       # all formats
+uv run scripts/generate.py config/billconch-50mm-v1.toml --formats stl,3mf,obj # skip STEP
 ```
 (The generator extracts the puzzle-connector paths from `puzzle.svg` automatically
 on first run, so there's no separate setup step. `just setup` does this manually if
@@ -154,7 +154,7 @@ OPENSCAD=openscad-nightly just generate
 
 # also pinning FreeCAD's CLI (macOS example):
 OPENSCAD="…/OpenSCAD" FREECAD="/Applications/FreeCAD.app/Contents/Resources/bin/freecadcmd" \
-  uv run scripts/generate.py config/billconch-v1.toml
+  uv run scripts/generate.py config/billconch-50mm-v1.toml
 ```
 
 ### What you should get
@@ -162,16 +162,51 @@ OPENSCAD="…/OpenSCAD" FREECAD="/Applications/FreeCAD.app/Contents/Resources/bi
 After a successful run, `dist/` contains:
 
 ```
-billconch-v1.stl        binary STL (authoritative print geometry)
-billconch-v1.3mf        3MF (slicer-ready)
-billconch-v1.obj        OBJ (general 3D tools)
-billconch-v1.step       STEP (CAD interchange; tessellated — see note below)
+billconch-50mm-v1.stl        binary STL (authoritative print geometry)
+billconch-50mm-v1.3mf        3MF (slicer-ready)
+billconch-50mm-v1.obj        OBJ (general 3D tools)
+billconch-50mm-v1.step       STEP (CAD interchange; tessellated — see note below)
 BUILD_MANIFEST.txt      build date, engine versions, pinned commits, per-file SHA-256
 ```
 
 Open `BUILD_MANIFEST.txt` to confirm the OpenSCAD version and commit pins that were
 used. A quick sanity check: the plate splits into bed-sized segments separated by
 ~10 mm gaps, with puzzle connectors at the segment-edge intersections.
+
+---
+
+## Print-ready plates (split + pack)
+
+The generator emits the whole baseplate as **one** mesh with the segments spaced
+apart — handy for review, but you can't drop it straight onto a printer. To get
+print-ready files, run:
+
+```bash
+just plates                              # default config
+just plates config/billconch-50mm-v1.toml
+#   …or directly:
+uv run scripts/pack_plates.py config/billconch-50mm-v1.toml
+```
+
+This reads the combined `dist/<name>.stl`, splits it into its individual
+segments, and writes:
+
+```
+<name>-1.stl, <name>-2.stl, …   each segment as its own file (numeric suffix)
+<name>-plates.3mf               ONE Bambu project holding every plate
+```
+
+`<name>-plates.3mf` is a single Bambu Studio project: each plate holds the
+**maximum** number of segments that fit on a 256 × 256 mm Bambu Lab X1 Carbon
+plate (centred, non-overlapping, parts rotated 90° only when it helps), spilling
+onto more plates as needed, and the plates are tiled in BambuStudio's grid so
+they all load automatically from the one file. The packing area matches the
+config's `bed_size`, so any segment that passed segmentation is guaranteed to
+fit. Open `-plates.3mf` in Bambu Studio / OrcaSlicer; every plate appears, ready
+to slice. (The per-segment STLs are kept for manual plating or other slicers.)
+
+Tune the plate with `--plate` (physical size, default 256), `--usable` (packing
+area, default = `bed_size`) and `--gap` (spacing between parts, default 5 mm).
 
 ---
 
@@ -201,7 +236,7 @@ git tag v1.0.0 && git push origin v1.0.0
 
 The workflow ([.github/workflows/release.yml](.github/workflows/release.yml)) installs a
 pinned OpenSCAD nightly + FreeCAD, runs the generator, and uploads
-`keepout-grid-billconch-v1-v1.0.0.zip` containing **STL, 3MF, OBJ, STEP**, the exact
+`keepout-grid-billconch-50mm-v1-v1.0.0.zip` containing **STL, 3MF, OBJ, STEP**, the exact
 config, CREDITS, and `BUILD_MANIFEST.txt` (engine versions + per-file SHA-256). A
 manual run (Actions → Run workflow) produces the same package as an artifact.
 
@@ -214,7 +249,7 @@ authoritative print geometry**.
 
 ## Customising the design
 
-Edit the input file `config/billconch-v1.toml`. The two values to lock from the
+Edit the input file `config/billconch-50mm-v1.toml`. The two values to lock from the
 physical test-fit trim piece are `plate_size` and `edge_adjust` (the drawer-fit trim
 border) — see [docs/measurements.md](docs/measurements.md). For a new design, copy
 the file to `config/<name>.toml`, change `design_name`, and pass it to the
