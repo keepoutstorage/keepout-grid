@@ -210,6 +210,56 @@ area, default = `bed_size`) and `--gap` (spacing between parts, default 5 mm).
 
 ---
 
+## Captive floor magnets (post-generation)
+
+The Billconch insert is held down onto the safe's bare carbon-steel floor by
+**captive magnets — four per printed half, one near each corner.** Lateral location
+comes from the snug drawer fit (the plate presses into the safe's edge foam), so the
+between-halves puzzle connector is turned **off** (`connector_intersection_puzzle = false`);
+the seam is a plain butt joint. Because the magnets pull against steel and not against
+each other, **polarity does not matter** — any magnet, any way up.
+
+This is a **post-generation** step: GridFlock/OpenSCAD has no notion of corner floor
+magnets, so `scripts/add_floor_magnets.py` cuts the pockets into the generated segments
+using `scripts/add_floor_magnets.scad`.
+
+```bash
+just magnets                                   # default config
+just magnets config/billconch-50mm-v1.toml
+#   …or directly (after `just meshes`/`just generate`):
+uv run scripts/add_floor_magnets.py config/billconch-50mm-v1.toml
+```
+
+It reads the combined `dist/<name>.stl`, splits it into segments (so it knows which
+edge is the seam and which are outer), places four pockets per segment, calls OpenSCAD
+to difference the captive cavities, and writes:
+
+```
+<name>-1-magnets.stl, <name>-2-magnets.stl, …   each half with pockets
+<name>-magnets-plates.3mf                        ONE Bambu project, all plates
+```
+
+**Geometry (all in `[floor_magnets]` in the config):** each cavity leaves a thin solid
+`skin` (default 0.4 mm = 2 layers) below the magnet on the steel side and keeps the
+plate's own top surface as a cap, so the magnet is **fully enclosed**. Default magnet is
+**⌀5 × 2 mm N52**, which fits every border including the narrow 7.5 mm front; the front
+corners are inset tighter (`inset_south = 4.5`) so the pocket stays inside that border and
+clears the 1.5 mm bottom chamfer. The two seam-side pockets are pulled `inner_offset`
+(12 mm) inboard off the fragile seam onto solid border material.
+
+**Printing — insert during a pause.** The pocket is a sealed void, so add a filament pause
+at the layer where the cavities are open (bin side), drop a magnet into each, resume, and
+the printer bridges the caps closed. Warnings worth heeding: on a steel/magnetic printer
+bed a loose N52 will want to snap down — the printed skin sits between it and the bed, so
+just seat each one deliberately; and keep loose magnets away from the bed's magnet array.
+Prefer `sealed = false` (open-top + a dab of CA glue) if pausing is fussy.
+
+**Tuning.** To hold harder, thin `skin` toward 0.3/0.2 mm (validate on a coupon that the
+magnet never punches through) or bump `magnet_diameter` to 6 for the roomy north/side
+corners (leave `front_magnet_diameter = 5`). Set `enabled = false` to skip the step.
+Full rationale and the force budget are in
+[docs/magnet-floor-retention-plan.md](docs/magnet-floor-retention-plan.md).
+
 ## Troubleshooting
 
 - **`openscad: command not found`, or a parse/syntax error like `unknown module` /

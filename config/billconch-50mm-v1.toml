@@ -76,8 +76,61 @@ clickgroove_depth = 0.9
 # -----------------------------------------------------------------------------
 [connectors_intersection]
 # -----------------------------------------------------------------------------
-connector_intersection_puzzle = true
+# v2: the between-halves interlock is REMOVED. Lateral location comes from the
+# snug drawer fit (the plate presses into the safe's edge foam), and the two
+# halves are anchored down independently by captive floor magnets (see
+# [floor_magnets] and docs/magnet-floor-retention-plan.md). The seam is now a
+# plain butt joint. Set back to true to restore the puzzle connectors.
+connector_intersection_puzzle = false
 intersection_puzzle_fit = 1
+
+# -----------------------------------------------------------------------------
+[floor_magnets]
+# -----------------------------------------------------------------------------
+# NOT a GridFlock parameter block — consumed by the post-generation step
+# scripts/add_floor_magnets.py (via scripts/add_floor_magnets.scad). generate.py
+# deliberately skips this section, so it does not reach OpenSCAD.
+#
+# Purpose: cut FOUR captive magnet pockets into each printed half (8 total), one
+# near each corner, on the underside. The magnets grab the safe's bare carbon-
+# steel floor to hold the insert down. Because they pull against steel, not each
+# other, polarity does not matter.
+#
+# Captive by design: a thin solid `skin` is left below each magnet (steel side)
+# and the plate's own top surface caps it — insert magnets during a print pause,
+# then the printer bridges the cap closed. See docs/magnet-floor-retention-plan.md.
+enabled = true
+
+# Plate thickness (mm). Must match the generated part (measured 4.65). Drives the
+# cap-thickness sanity check in the SCAD.
+plate_height = 4.65
+
+# Magnet size. ⌀5 x 2 mm N52 is the default: it fits ALL four borders including
+# the narrow 7.5 mm front. Bump the non-front magnets to 6 for more hold if the
+# north/side pockets prove roomy in the slicer (front stays 5).
+magnet_diameter = 5.0
+front_magnet_diameter = 5.0
+magnet_thickness = 2.0
+
+# Keep the magnet as close to the steel as possible while staying captive.
+# skin = solid floor left under the magnet on the steel side:
+#   0.4 mm (2 layers @ 0.2) = reliably captive (default).
+#   0.2-0.3 mm = stronger hold, but validate it never punches through on a coupon.
+skin = 0.4
+depth_clearance = 0.15       # extra pocket depth over the magnet
+diameter_clearance = 0.15    # printed pocket = magnet dia + this (slip fit)
+sealed = true                # true = enclosed void (pause-insert); false = open-top + glue
+
+# Corner insets — distance (mm) from each OUTER plate edge to the magnet centre.
+# Front (south) is tight (7.5 mm border) so its inset is smaller.
+inset_north = 6.0
+inset_south = 4.5
+inset_east = 6.0
+inset_west = 6.0
+
+# The two inner (seam-side) magnets of each half sit this far inboard from the
+# split line, off the fragile seam edge and onto solid border material.
+inner_offset = 12.0
 
 # -----------------------------------------------------------------------------
 [connectors_edge]

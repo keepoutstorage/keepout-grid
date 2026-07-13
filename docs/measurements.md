@@ -24,7 +24,7 @@ config.
 |---|---|---|
 | `plate_size`  | `[____, ____]` | nominal footprint before trim |
 | `edge_adjust` | `[N, E, S, W]` | per-edge trim from the test-fit piece |
-| locking       | none / magnets / clickgroove | physical decision (see open questions) |
+| locking       | **captive floor magnets (⌀5×2 N52, 4 per half)** | v2 decision — replaces the between-halves puzzle + clasp. Puzzle connector now off; lateral hold is the foam-edge fit. See `[floor_magnets]` + `docs/magnet-floor-retention-plan.md`. Confirm skin thickness and front-corner fit on a coupon, then log below. |
 
 ## Fit-test log
 

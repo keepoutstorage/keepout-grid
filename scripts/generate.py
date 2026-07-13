@@ -64,8 +64,13 @@ def load_params(config_path: Path):
         doc = tomllib.load(f)
     meta = doc.get("meta", {})
     params: dict[str, object] = {}
+    # Sections consumed by tooling OTHER than GridFlock (not OpenSCAD -D flags).
+    # `floor_magnets` drives the post-generation captive-pocket step
+    # (scripts/add_floor_magnets.py) and reuses key names like `magnet_diameter`,
+    # so it must not be flattened into the GridFlock parameter set.
+    skip_sections = {"meta", "floor_magnets"}
     for section, value in doc.items():
-        if section == "meta":
+        if section in skip_sections:
             continue
         if isinstance(value, dict):
             for k, v in value.items():

@@ -25,6 +25,12 @@ meshes config=config: setup
 plates config=config: (meshes config)
     uv run scripts/pack_plates.py {{config}}
 
+# cut captive floor-magnet pockets into each segment + pack magnet plates
+# (post-generation; reads dist/<name>.stl, writes dist/<name>-<i>-magnets.stl
+#  and dist/<name>-magnets-plates.3mf). Needs the same OpenSCAD dev build.
+magnets config=config: (meshes config)
+    uv run scripts/add_floor_magnets.py {{config}}
+
 # remove generated outputs
 clean:
     rm -rf dist
