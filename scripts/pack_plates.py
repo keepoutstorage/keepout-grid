@@ -35,12 +35,24 @@ The config is read only for `design_name` (output naming) and `bed_size`
 from __future__ import annotations
 
 import argparse
+import datetime as _dt
+import json
 import math
 import tomllib
 import uuid
 import xml.sax.saxutils as sax
 import zipfile
 from pathlib import Path
+
+# Producer string Bambu Studio stamps on its own projects.
+_BBS_APP = "BambuStudio-02.02.01.60"
+
+# Bambu project settings seed, lifted from the validated magnet-fit-tester
+# project (X1 Carbon 0.4 nozzle, 0.08mm Extra Fine, its filament set + Textured
+# PEI plate). Its presence is also what makes Bambu Studio load the file as a
+# PROJECT — keeping the plate layout and the baked-in pause — instead of
+# importing geometry only.
+_PROJECT_SETTINGS = Path(__file__).resolve().parent / "templates" / "bambu_project_settings.json"
 
 import numpy as np
 import trimesh
@@ -194,8 +206,19 @@ _RELS = (
 
 
 def _mesh_xml(seg: trimesh.Trimesh) -> str:
-    v = seg.vertices
-    f = seg.faces
+    """Serialise a mesh as indexed 3MF geometry.
+
+    The mesh MUST be welded first. Segments come from STLs (a triangle soup with
+    3 unshared vertices per face); writing that verbatim gives every triangle its
+    own vertices, so no edge is shared and Bambu reports "N*3 open edges", treats
+    the model as broken, and — critically — cannot see the sealed magnet cavities,
+    filling them with solid material. trimesh hides this because it welds on load;
+    Bambu does not. Welding here makes the topology explicit and the voids real.
+    """
+    m = seg.copy()
+    m.merge_vertices(digits_vertex=6)
+    v = m.vertices
+    f = m.faces
     vtx = "".join(f'<vertex x="{x:.6f}" y="{y:.6f}" z="{z:.6f}"/>' for x, y, z in v)
     tri = "".join(f'<triangle v1="{a}" v2="{b}" v3="{c}"/>' for a, b, c in f)
     return f"<mesh><vertices>{vtx}</vertices><triangles>{tri}</triangles></mesh>"
@@ -209,19 +232,25 @@ def _plate_centre(k: int, plate: float, cols: int):
     """Global bed-centre of plate k (0-based) in BambuStudio's plate grid.
 
     Plate 0 sits at the bed centre (plate/2, plate/2); further plates tile to the
-    east (+x) and south (-y) on a square grid with the same stride BambuStudio
-    uses (bed + 24 mm)."""
-    stride = plate + 24.0
+    east (+x) and south (-y) on a square grid. The stride is measured from a
+    Bambu-saved multi-plate project: plate 1 centre x=128, plate 2 centre
+    x=435.2 -> 307.2 mm for a 256 mm bed (bed + 51.2)."""
+    stride = plate * 1.2
     row, col = divmod(k, cols)
     return col * stride + plate / 2.0, -row * stride + plate / 2.0
 
 
-def write_bambu_project_3mf(path: Path, placements, plate_count, plate, name, app_name):
+def write_bambu_project_3mf(path: Path, placements, plate_count, plate, name, app_name,
+                            pause_z=None, pause_gcode="M400 U1"):
     """Write ONE Bambu-Studio-compatible project holding every plate.
 
     Each segment becomes an object; build-item transforms place it at its packed
     spot on its plate (plates tiled in the BambuStudio grid); model_settings.config
     assigns each object to its plate so all plates load from this single file.
+
+    If pause_z is given, a filament pause (Bambu custom_gcode type 1, default
+    "M400 U1") is baked in at that layer top-Z on every plate — the same
+    Metadata/custom_gcode_per_layer.xml a manual pause produces in Bambu Studio.
     """
     cols = max(1, math.ceil(math.sqrt(plate_count)))
     half = plate / 2.0
@@ -254,6 +283,10 @@ def write_bambu_project_3mf(path: Path, placements, plate_count, plate, name, ap
             f'transform="1 0 0 0 1 0 0 0 1 {tx:.5f} {ty:.5f} 0" printable="1"/>'
         )
         nm = sax.quoteattr(f"{name}-{oid}")
+        # NOTE: deliberately no <mesh_stat> here. Bambu writes one on its own
+        # saves to record a validated mesh; asserting it ourselves would claim a
+        # clean bill of health we haven't earned and can mask Bambu's own model
+        # error reporting. Let Bambu assess the mesh itself.
         ms_objects.append(
             f'<object id="{oid}"><metadata key="name" value={nm}/>'
             f'<metadata key="extruder" value="1"/>'
@@ -296,8 +329,15 @@ def write_bambu_project_3mf(path: Path, placements, plate_count, plate, name, ap
         'xmlns:p="http://schemas.microsoft.com/3dmanufacturing/production/2015/06" '
         'xmlns:BambuStudio="http://schemas.bambulab.com/package/2021" '
         'requiredextensions="p">'
-        f"<metadata name=\"Application\">{sax.escape(app_name)}</metadata>"
+        # Bambu Studio only honours plates / custom gcode from a project it
+        # recognises as its own; otherwise it shows "The 3mf is not from Bambu Lab,
+        # load geometry data and color data only" and drops both. It identifies a
+        # project by this producer metadata, so it must read as BambuStudio-<ver>.
+        # Our own provenance goes in Designer instead.
+        f'<metadata name="Application">{_BBS_APP}</metadata>'
         '<metadata name="BambuStudio:3mfVersion">1</metadata>'
+        f"<metadata name=\"Designer\">{sax.escape(app_name)}</metadata>"
+        f'<metadata name="CreationDate">{_dt.date.today().isoformat()}</metadata>'
         "<resources>" + "".join(objects) + "</resources>"
         f'<build p:UUID="{_uid()}">' + "".join(items) + "</build>"
         "</model>"
@@ -315,6 +355,32 @@ def write_bambu_project_3mf(path: Path, placements, plate_count, plate, name, ap
         z.writestr("3D/3dmodel.model", model)
         z.writestr("Metadata/model_settings.config", model_settings)
         z.writestr("Metadata/slice_info.config", slice_info)
+        # REQUIRED: without a project_settings.config Bambu Studio does not treat
+        # the file as its own project — it warns "The 3mf is not from Bambu Lab,
+        # load geometry data and color data only" and silently drops BOTH the
+        # plate layout and the custom-gcode pause. Verified by testing in the app.
+        if _PROJECT_SETTINGS.exists():
+            z.writestr("Metadata/project_settings.config",
+                       _PROJECT_SETTINGS.read_text())
+        # Per-plate filament sequence, mirroring what Bambu writes (empty = let
+        # the slicer decide ordering).
+        z.writestr("Metadata/filament_sequence.json", json.dumps(
+            {f"plate_{k + 1}": {"nozzle_sequence": [], "optimal_assignment": [],
+                                "sequence": []} for k in range(plate_count)}))
+        if pause_z is not None:
+            g = sax.escape(pause_gcode)
+            plates_pause = "".join(
+                f'<plate><plate_info id="{k + 1}"/>'
+                f'<layer top_z="{pause_z:.6f}" type="1" extruder="1" color="" '
+                f'extra="" gcode="{g}"/>'
+                f'<mode value="MultiAsSingle"/></plate>'
+                for k in range(plate_count)
+            )
+            custom_gcode = (
+                '<?xml version="1.0" encoding="utf-8"?>\n'
+                "<custom_gcodes_per_layer>" + plates_pause + "</custom_gcodes_per_layer>"
+            )
+            z.writestr("Metadata/custom_gcode_per_layer.xml", custom_gcode)
 
 
 # ---------------------------------------------------------------------------

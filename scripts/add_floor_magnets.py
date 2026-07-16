@@ -224,12 +224,18 @@ def main() -> int:
     bed = tomllib.loads(cfg_path.read_text()).get("size", {}).get("bed_size", [250, 250])
     usable = float(args.usable) if args.usable else float(bed[0])
     placements, plate_count = pp.pack(magnet_segs, usable, usable, args.gap)
+    # Auto-pause height = top of the magnet cavity (walls done, before the cap
+    # bridges over) = skin + magnet_thickness + depth_clearance. Baking the pause
+    # here means every generated magnet plate stops for magnet insertion.
+    pause_z = cfg["skin"] + cfg["magnet_thickness"] + cfg["depth_clearance"]
     out_3mf = outdir / f"{name}-magnets-plates.3mf"
     pp.write_bambu_project_3mf(out_3mf, placements, plate_count, args.plate, f"{name}-magnets",
-                               f"Keepout Storage add_floor_magnets ({name})")
-    print(f"  packed into {plate_count} plate(s) -> {out_3mf.name}")
-    print(f"\nDone. Insert magnets during a print pause where the pockets are open, "
-          f"then let the printer bridge the cap closed.")
+                               f"Keepout Storage add_floor_magnets ({name})",
+                               pause_z=pause_z)
+    print(f"  packed into {plate_count} plate(s), pause baked at top_z={pause_z:.2f} mm "
+          f"-> {out_3mf.name}")
+    print(f"\nDone. The print pauses at {pause_z:.2f} mm (pockets open) — insert the "
+          f"magnets, then resume and the printer bridges the cap closed.")
     return 0
 
 

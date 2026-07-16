@@ -117,8 +117,8 @@ magnet_thickness = 2.0
 #   0.4 mm (2 layers @ 0.2) = reliably captive (default).
 #   0.2-0.3 mm = stronger hold, but validate it never punches through on a coupon.
 skin = 0.4
-depth_clearance = 0.15       # extra pocket depth over the magnet
-diameter_clearance = 0.15    # printed pocket = magnet dia + this (slip fit)
+depth_clearance = 0.03       # extra pocket depth over the magnet (cap pins the magnet, kills axial rattle)
+diameter_clearance = 0.09    # printed pocket = magnet dia + this; 0.09 chosen from magnet-fit-tester coupon (pre-compensates thermal looseness vs. small coupon)
 sealed = true                # true = enclosed void (pause-insert); false = open-top + glue
 
 # Corner insets — distance (mm) from each OUTER plate edge to the magnet centre.
