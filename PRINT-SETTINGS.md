@@ -39,6 +39,17 @@ pauses, you drop the magnets into the pockets, then resume. It is not a bug.
 2. Slice headlessly: `BambuStudio --slice 1 --outputdir <ABS_DIR> --export-3mf out.gcode.3mf in.3mf`
    (`--outputdir .` fails — use an absolute dir).
 3. Validate the gcode's own `; key = value` config block + actual feedrates before printing.
-4. Print via the printer helper: see `scripts/bambu_printer.py` (status/camera/timelapse) and the
-   FTPS-upload → MQTT `project_file` → MQTT `pause`/`resume` loop. Printer creds live in the repo
-   root `.env` (gitignored).
+4. Drive the print with **`scripts/bambu_printer.py`** — one tool for the whole loop, reads the
+   repo-root `.env` (gitignored) for printer creds. Typical run:
+
+   ```sh
+   python3 scripts/bambu_printer.py slice dist/billconch-50mm-v1-magnets-plates.3mf out.gcode.3mf --plate 1
+   python3 scripts/bambu_printer.py upload out.gcode.3mf
+   python3 scripts/bambu_printer.py print  out.gcode.3mf --plate 1 --tray 0   # AMS tray 0
+   python3 scripts/bambu_printer.py watch  --out run                          # poll; captures a frame at the magnet pause / finish
+   # ...insert magnets when it pauses at layer 16...
+   python3 scripts/bambu_printer.py resume
+   ```
+
+   Other subcommands: `status`, `camera OUT`, `timelapse OUT`, `pause`, `stop`, and
+   `watch --pause-at N` (auto-pause at an arbitrary layer, e.g. to inspect infill).
