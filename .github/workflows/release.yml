@@ -53,6 +53,11 @@ jobs:
           elif command -v FreeCADCmd >/dev/null; then echo "FREECAD=FreeCADCmd" >> "$GITHUB_ENV";
           else echo "FREECAD=freecadcmd" >> "$GITHUB_ENV"; fi
 
+      - name: Extract GridFlock puzzle paths (baseplate pipeline)
+        run: |
+          set -eux
+          cd vendor/gridflock && mkdir -p paths && uv run extract_paths.py puzzle.svg paths/puzzle.scad
+
       - name: Generate baseplate (all formats)
         env:
           OPENSCAD: openscad-nightly

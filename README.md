@@ -18,16 +18,27 @@ designs live alongside it as further config files.
 ## Repository layout
 
 ```
-config/billconch-50mm-v1.toml      # the INPUT FILE: all baseplate parameters for the Billconch design
+config/*.toml                 # the INPUT FILES: one per design (baseplate, blocks, bins)
+modules/keepout_base.scad     # our shared primitives (fractional-cell base blocks)
+models/baseplate.scad         # wrapper around GridFlock — the ONLY GridFlock consumer
+models/*.scad                 # our other products (base_block, bottle_holder)
 scripts/generate.py           # config -> OpenSCAD -> STL/3MF/OBJ (+ STEP via FreeCAD)
 scripts/mesh_to_step.py       # FreeCAD mesh->STEP helper (called by generate.py)
-vendor/gridflock/             # GridFlock + Gridfinity Rebuilt, pinned & vendored
-vendor/.gridflock-sha         # recorded upstream commit pins
+vendor/gridfinity-rebuilt/    # THE ENGINE (profile source), pinned & vendored — NEVER EDIT
+vendor/gridflock/             # GridFlock baseplate layout layer, pinned & vendored — NEVER EDIT
+vendor/.gridflock-sha         # recorded upstream commit pins (one per dependency)
+docs/module-architecture.md   # why the generators are layered the way they are
 docs/measurements.md          # drawer measurements / fit record
 .github/workflows/release.yml # CI: build + attach package to each release
 dist/                         # generated output (gitignored)
 justfile                      # local commands
 ```
+
+Geometry is layered — engine (`vendor/gridfinity-rebuilt/`) → `modules/` (our
+primitives) → `models/` (our products) — so blocks and plates mate by
+construction. GridFlock (`vendor/gridflock/`) is a separate vendored dependency
+used only by `models/baseplate.scad`. See [CLAUDE.md](CLAUDE.md) for the rules
+and [docs/module-architecture.md](docs/module-architecture.md) for the reasoning.
 
 ---
 
@@ -39,14 +50,14 @@ cd keepout-grid
 
 # install the prerequisites below (uv + an OpenSCAD nightly are the only must-haves),
 # then generate every format into dist/:
-just generate
-#   …or, without `just`:
+just baseplate
+#   …or, without `just` (run `just gridflock-setup` once first, for puzzle paths):
 uv run scripts/generate.py config/billconch-50mm-v1.toml
 ```
 
 That produces `dist/billconch-50mm-v1.stl`, `.3mf`, `.obj`, `.step`, and
-`BUILD_MANIFEST.txt`. If you haven't installed FreeCAD, use `just meshes` (or
-`--formats stl,3mf,obj`) to skip the STEP step.
+`BUILD_MANIFEST.txt`. If you haven't installed FreeCAD, STEP is skipped
+automatically (a warning, not an error); or pass `--formats stl,3mf,obj`.
 
 ---
 
@@ -130,27 +141,28 @@ config, run the generator, collect the files from `dist/`.
 
 **With `just`:**
 ```bash
-just generate    # all formats (stl, 3mf, obj, step) — needs FreeCAD for step
-just meshes      # stl, 3mf, obj only (no FreeCAD required)
+just baseplate   # all formats (stl, 3mf, obj, step). STEP is skipped with a warning
+                 # if FreeCAD is absent, so this is safe without it.
 just clean       # delete dist/
 ```
 
 **Without `just`:**
 ```bash
+just gridflock-setup                                                           # once: extract puzzle paths
 uv run scripts/generate.py config/billconch-50mm-v1.toml                       # all formats
 uv run scripts/generate.py config/billconch-50mm-v1.toml --formats stl,3mf,obj # skip STEP
 ```
-(The generator extracts the puzzle-connector paths from `puzzle.svg` automatically
-on first run, so there's no separate setup step. `just setup` does this manually if
-you ever need it.)
+The `just baseplate` recipe runs `gridflock-setup` for you; it extracts the
+puzzle-connector paths from `puzzle.svg` that GridFlock needs. That step belongs to
+the baseplate pipeline only — other models don't use it.
 
 **Pointing at a non-default OpenSCAD / FreeCAD binary:**
 ```bash
 # macOS example (snapshot cask):
-OPENSCAD="$(ls -d /Applications/OpenSCAD*.app/Contents/MacOS/OpenSCAD | head -1)" just generate
+OPENSCAD="$(ls -d /Applications/OpenSCAD*.app/Contents/MacOS/OpenSCAD | head -1)" just baseplate
 
 # Linux example (apt nightly):
-OPENSCAD=openscad-nightly just generate
+OPENSCAD=openscad-nightly just baseplate
 
 # also pinning FreeCAD's CLI (macOS example):
 OPENSCAD="…/OpenSCAD" FREECAD="/Applications/FreeCAD.app/Contents/Resources/bin/freecadcmd" \
@@ -172,6 +184,43 @@ BUILD_MANIFEST.txt      build date, engine versions, pinned commits, per-file SH
 Open `BUILD_MANIFEST.txt` to confirm the OpenSCAD version and commit pins that were
 used. A quick sanity check: the plate splits into bed-sized segments separated by
 ~10 mm gaps, with puzzle connectors at the segment-edge intersections.
+
+> `BUILD_MANIFEST.txt` is written per **run**, not per design — generating a
+> different model overwrites it.
+
+---
+
+## Generating other models (blocks, bins, holders)
+
+The baseplate is one of several designs. Which `.scad` gets rendered is chosen by
+the config, via `[meta] model`:
+
+```toml
+[meta]
+design_name = "block-3x1.5"
+model = "models/base_block.scad"   # required — the repo-relative .scad to render
+                                   # (the baseplate names models/baseplate.scad)
+
+[grid]
+units = [3, 1.5]                   # cells; fractional sizes are supported
+```
+
+```sh
+just meshes config/block-3x1.5.toml                     # stl/3mf/obj (add STEP with `just generate`)
+uv run scripts/pack_plates.py config/block-3x1.5.toml   # same split/pack step as the plate
+```
+
+The `1.5` is the point: it spans one full 50 mm row plus the 25 mm half-row at the
+back of the drawer plate. Upstream Gridfinity generators only do whole cells.
+
+**To add a product**, write `models/<name>.scad` (call `keepout_base_block()` and
+add your own top geometry) plus `config/<name>.toml`. No engine changes are
+needed, and the block will mate with the plate by construction — see
+[CLAUDE.md](CLAUDE.md).
+
+> **Do not run `just magnets` on a block or bin.** `add_floor_magnets.py` assumes
+> baseplate geometry (four corner pockets per segment, a seam inferred from plate
+> bounds, a flat plate of uniform height).
 
 ---
 
@@ -226,7 +275,7 @@ using `scripts/add_floor_magnets.scad`.
 ```bash
 just magnets                                   # default config
 just magnets config/billconch-50mm-v1.toml
-#   …or directly (after `just meshes`/`just generate`):
+#   …or directly (after `just baseplate` has produced dist/*.stl):
 uv run scripts/add_floor_magnets.py config/billconch-50mm-v1.toml
 ```
 
@@ -271,7 +320,7 @@ Full rationale and the force budget are in
   numbering text is skipped. Install system fonts, or set `numbering = false` in the
   config if you don't need it.
 - **STEP file missing / "FreeCAD not found"** — install FreeCAD and/or set `FREECAD`
-  to its `freecadcmd` path, or use `just meshes` to skip STEP intentionally.
+  to its `freecadcmd` path, or pass `--formats stl,3mf,obj` to skip STEP intentionally.
 - **`uv` downloads Python on first run** — expected; it caches it afterward.
 
 ---

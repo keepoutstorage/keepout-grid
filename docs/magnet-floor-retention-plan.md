@@ -152,7 +152,7 @@ Two independent changes; do them in this order.
 ```
 
 `connector_edge_puzzle` is already `false`, and `click`/`thumbscrews`/`vertical_screws` are all
-already off, so nothing else needs disabling. Regenerate (`just generate` / `just plates`) and
+already off, so nothing else needs disabling. Regenerate (`just baseplate` / `just plates`) and
 confirm the two segments now separate as plain rectangles with a clean butt face at X = 0.
 
 **6b. Add the corner magnet pockets — BUILT as a post-generation step.**
@@ -171,7 +171,7 @@ now implemented in the repo:
   `generate.py`, so it never reaches GridFlock).
 - `just magnets` — runs the step (depends on `meshes`).
 
-Run order on your machine: `just generate` (or `just meshes`) → `just magnets`. Requires the
+Run order on your machine: `just baseplate` (or `just plates`) → `just magnets`. Requires the
 same OpenSCAD dev/nightly build the base generation uses.
 
 The pocket positions were checked against the current mesh: outer corners inset 6 mm, seam-side

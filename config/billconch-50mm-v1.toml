@@ -19,6 +19,9 @@
 
 [meta]
 design_name = "billconch-50mm-v1"
+# Render target, repo-relative. The baseplate is our wrapper around GridFlock;
+# it is the ONLY model that depends on GridFlock. See models/baseplate.scad.
+model = "models/baseplate.scad"
 
 # -----------------------------------------------------------------------------
 [grid]

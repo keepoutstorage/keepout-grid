@@ -106,21 +106,33 @@ python3 scripts/bambu_printer.py slice dist/coupon-plates.3mf coupon.gcode.3mf -
 
 | Script | Purpose |
 |---|---|
-| `generate.py` | render the GridFlock baseplate to STL/3MF/OBJ/STEP from a `config/*.toml` (via `just generate`) |
-| `pack_plates.py` | split a combined baseplate mesh into segments and bin-pack them onto bed-sized Bambu project `.3mf`s (also wraps any single STL into a printable project — used by `make_test_coupon.py`) |
-| `add_floor_magnets.py` | cut captive floor-magnet pockets into each segment |
+| `generate.py` | render a model to STL/3MF/OBJ/STEP from a `config/*.toml`. Model-agnostic: the target `.scad` is required via `[meta] model`. Driven by `just baseplate` (the plate) or `just meshes` / `just generate <config>` (anything else) |
+| `pack_plates.py` | split a mesh into segments and bin-pack them onto bed-sized Bambu project `.3mf`s (also wraps any single STL into a printable project — used by `make_test_coupon.py`). Model-agnostic |
+| `add_floor_magnets.py` | cut captive floor-magnet pockets into each segment. **BASEPLATE ONLY** — assumes four corner pockets per segment, a seam inferred from plate bounds, and a flat plate of uniform height |
 | `mesh_to_step.py` | convert a mesh to STEP (FreeCAD) |
 
-These are normally driven through the `justfile` (`just generate` / `just plates` / `just magnets`).
+These are normally driven through the `justfile` (`just baseplate` / `just plates` / `just magnets` for the plate; `just meshes <config>` for other models).
+
+> `pack_plates.py` drops any disjoint body under 5% of the largest body's area.
+> Harmless for single-body parts; watch it if you ever build a multi-body model.
 
 ---
 
 ## Recap: how the pieces fit
 
 ```
-config/*.toml ──generate.py──> dist/*.stl ──pack_plates.py──> dist/*-plates.3mf
+                                  ┌─ models/baseplate.scad ──> vendor/gridflock/ ──┐
+config/*.toml ─[meta] model──> generate.py                                          ├─> vendor/gridfinity-rebuilt/
+                                  └─ models/<product>.scad ──> modules/ ────────────┘   (shared engine)
+                                 │
+                                 ▼
+                           dist/*.stl ──pack_plates.py──> dist/*-plates.3mf
                                                                      │  (edit Metadata/project_settings.config
                                                                      │   per PRINT-SETTINGS.md)
                                                                      ▼
                                         bambu_printer.py: slice ─> upload ─> print ─> (magnet pause) ─> resume ─> done
 ```
+
+`generate.py` is model-agnostic — every config names its `.scad` via `[meta] model`.
+Only `models/baseplate.scad` pulls in GridFlock. `add_floor_magnets.py` branches
+off the baseplate path only.

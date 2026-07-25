@@ -3,13 +3,19 @@
 # dependencies = []
 # ///
 """
-Generate the Keepout Storage Billconch baseplate from a TOML parameter file.
+Generate a Keepout Storage model from a TOML parameter file.
 
 Reads a config (default: config/billconch-50mm-v1.toml), converts every parameter to
-an OpenSCAD `-D` flag, and renders vendor/gridflock/gridflock.scad into the
-requested 3D formats. STL / 3MF / OBJ are produced natively by OpenSCAD; STEP is
-produced by converting the mesh with FreeCAD (a tessellated solid, not true
-B-rep — see README).
+an OpenSCAD `-D` flag, and renders a .scad into the requested 3D formats.
+
+The render target is chosen by `[meta] model`, a repo-relative path to one of
+our own models/*.scad (which build on modules/keepout_base.scad). Configs that
+omit the key render the vendored GridFlock baseplate,
+vendor/gridflock/gridflock.scad.
+
+STL / 3MF / OBJ are produced natively by OpenSCAD; STEP is produced by
+converting the mesh with FreeCAD (a tessellated solid, not true B-rep — see
+README).
 
 Usage:
     uv run scripts/generate.py [config.toml] [--formats stl,3mf,obj,step]
@@ -32,9 +38,6 @@ import tomllib
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-GRIDFLOCK = REPO / "vendor" / "gridflock"
-MAIN_SCAD = GRIDFLOCK / "gridflock.scad"
-PUZZLE_SCAD = GRIDFLOCK / "paths" / "puzzle.scad"
 
 OPENSCAD = os.environ.get("OPENSCAD", "openscad")
 FREECAD = os.environ.get("FREECAD", "freecadcmd")
@@ -102,19 +105,6 @@ def capture(cmd: list[str]) -> str:
         return f"(unavailable: {e})"
 
 
-def ensure_puzzle_paths() -> None:
-    """Extract the SVG puzzle paths GridFlock needs (one-time, via uv)."""
-    if PUZZLE_SCAD.exists():
-        return
-    print("Extracting puzzle connector paths from SVG (uv run extract_paths.py)…")
-    (GRIDFLOCK / "paths").mkdir(parents=True, exist_ok=True)
-    cmd = ["uv", "run", "extract_paths.py", "puzzle.svg", "paths/puzzle.scad"]
-    print("  $ (cd vendor/gridflock &&", " ".join(cmd) + ")")
-    subprocess.run(cmd, check=True, cwd=str(GRIDFLOCK))
-    if not PUZZLE_SCAD.exists():
-        sys.exit("ERROR: failed to generate vendor/gridflock/paths/puzzle.scad")
-
-
 def sha256(path: Path) -> str:
     h = hashlib.sha256()
     with open(path, "rb") as f:
@@ -139,16 +129,30 @@ def main() -> int:
     config_path = Path(args.config).resolve()
     if not config_path.exists():
         sys.exit(f"ERROR: config not found: {config_path}")
-    if not MAIN_SCAD.exists():
-        sys.exit(f"ERROR: vendored GridFlock missing at {MAIN_SCAD}")
-
     formats = [f.strip().lower() for f in args.formats.split(",") if f.strip()]
     meta, params = load_params(config_path)
     base = args.name or meta.get("design_name") or config_path.stem
+
+    # Render target. `[meta] model` is a repo-relative path to the .scad to
+    # render -- every design names its own, including the baseplate
+    # (models/baseplate.scad, which wraps GridFlock). The generator is fully
+    # model-agnostic: it knows nothing about GridFlock, puzzle paths, or any
+    # particular model. Model-specific setup belongs to that model's pipeline
+    # (see the justfile).
+    model = meta.get("model")
+    if not model:
+        sys.exit(
+            f"ERROR: config {config_path.name} has no [meta] model. "
+            "Set it to the repo-relative .scad to render, "
+            'e.g. model = "models/baseplate.scad".'
+        )
+    main_scad = (REPO / model).resolve()
+    if not main_scad.exists():
+        sys.exit(f"ERROR: model not found: {main_scad}")
+
     outdir = Path(args.outdir).resolve()
     outdir.mkdir(parents=True, exist_ok=True)
 
-    ensure_puzzle_paths()
     flags = d_flags(params)
     produced: list[Path] = []
 
@@ -160,7 +164,7 @@ def main() -> int:
             sys.exit(f"ERROR: unsupported format '{fmt}'")
         out = outdir / f"{base}.{fmt}"
         print(f"[{fmt}] -> {out.name}")
-        run([OPENSCAD, "-o", str(out), *MESH_FORMATS[fmt], *flags, str(MAIN_SCAD)])
+        run([OPENSCAD, "-o", str(out), *MESH_FORMATS[fmt], *flags, str(main_scad)])
         produced.append(out)
 
     # --- STEP via FreeCAD (needs an intermediate STL) ---
@@ -170,7 +174,7 @@ def main() -> int:
         if not stl.exists():
             tmp_stl = outdir / f"{base}.__step_src__.stl"
             print("[step] rendering intermediate STL for conversion")
-            run([OPENSCAD, "-o", str(tmp_stl), "--export-format", "binstl", *flags, str(MAIN_SCAD)])
+            run([OPENSCAD, "-o", str(tmp_stl), "--export-format", "binstl", *flags, str(main_scad)])
             stl = tmp_stl
         step = outdir / f"{base}.step"
         if shutil.which(FREECAD):
@@ -187,11 +191,12 @@ def main() -> int:
     manifest = outdir / "BUILD_MANIFEST.txt"
     now = _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%d %H:%M:%SZ")
     lines = [
-        "Keepout Storage — Billconch baseplate build manifest",
+        "Keepout Storage — build manifest",
         "=" * 55,
         f"built (UTC):          {now}",
         f"design:               {base}",
         f"config:               {config_path.name}  (sha256 {sha256(config_path)})",
+        f"model:                {main_scad.relative_to(REPO) if main_scad.is_relative_to(REPO) else main_scad}",
         f"GridFlock commit:     {read_sha('.gridflock-sha')}",
         f"Gridfinity Rebuilt:   {read_sha('.gridfinity-rebuilt-sha')}",
         f"OpenSCAD:             {capture([OPENSCAD, '--version'])}",
