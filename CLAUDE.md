@@ -96,13 +96,10 @@ just generate config/bottle-holder-3x1.5.toml
 ```
 
 No OpenSCAD/FreeCAD/`just` recipe setup needed for any shipped config — `uv
-run` provisions build123d automatically. OpenSCAD is only needed for
-`scripts/parity_check.py`, and only for a config mid-port (both `[meta]
-model` and `[meta] brep` set):
-
-```sh
-export OPENSCAD="/Applications/OpenSCAD.app/Contents/MacOS/OpenSCAD"
-```
+run` provisions build123d automatically. There's no OpenSCAD dependency
+anywhere in the repo right now; a future design that starts as a `.scad`
+and gets ported would need OpenSCAD again plus a validation tool like the
+since-removed `scripts/parity_check.py` (see docs/brep-architecture.md).
 
 ### Adding a product
 
@@ -160,5 +157,4 @@ footprint, it fits the plate.
 |---|---|
 | [`uv`](https://docs.astral.sh/uv) | every script (PEP 723 inline deps) — this is the only hard requirement |
 | `just` | the recipes above (optional) |
-| OpenSCAD **dev/nightly** build | only `scripts/parity_check.py`, mid-port |
 | `paho-mqtt`, `ffmpeg` | `bambu_printer.py` (see scripts/README.md) |

@@ -152,8 +152,9 @@ def brep_pieces(brep_path: Path, params: dict[str, object]) -> dict:
 
 def fuse_pieces(pieces: dict):
     """Union every named piece a brep module's build() returned into one
-    shape -- what a mesh-level parity comparison (scripts/parity_check.py)
-    wants, regardless of how many named B-rep solids compose the design.
+    shape -- what a single combined mesh export (the OBJ, or a multi-piece
+    design's combined STL) wants, regardless of how many named B-rep solids
+    compose the design.
     """
     fused = None
     for part in pieces.values():

@@ -37,7 +37,6 @@ brep/bottle_holder.py           #   bottle holder (staged -- base block only unt
 modules/keepout_base.scad     # OpenSCAD primitives -- still used by any FUTURE unported .scad model
 scripts/generate.py           # config -> brep -> STEP/STL/OBJ/3MF (Bambu project)
 scripts/bambu_3mf.py          # Bambu-Studio-compatible 3MF writer (one plate per piece, optional pause)
-scripts/parity_check.py       # validates a brep port against an OpenSCAD reference DURING a port
 vendor/gridfinity-rebuilt/    # THE ENGINE (profile source), pinned & vendored — NEVER EDIT
 vendor/gridflock/             # GridFlock layout layer, pinned & vendored — NEVER EDIT (parsed for constants only)
 vendor/.gridflock-sha         # recorded upstream commit pins (one per dependency)
@@ -83,7 +82,12 @@ self-contained PEP 723 script).
 |---|---|---|
 | **uv** | yes | runs all the Python tooling; auto-installs each script's deps |
 | **just** | optional | convenience task runner; every command has a plain fallback |
-| **OpenSCAD — development/nightly build** | only if you're actively porting a design | needed by `scripts/parity_check.py` to render the OpenSCAD reference while both `[meta] model` and `[meta] brep` are set on a config; not needed for any shipped config |
+
+Nothing else is required — every shipped config renders through build123d
+(pure Python), with no OpenSCAD/FreeCAD dependency at all. (Porting a
+*future* design that still starts as a `.scad` would need OpenSCAD and a
+validation tool like the since-removed `scripts/parity_check.py` again —
+see docs/brep-architecture.md if you're doing that.)
 
 ### 1. uv
 
@@ -97,18 +101,6 @@ Restart your shell, then confirm: `uv --version`.
 - macOS: `brew install just` · Linux: `cargo install just` or your package manager · Windows: `winget install Casey.Just`
 
 Everything `just` does is shown as a plain command too, so this is optional.
-
-### 3. OpenSCAD (only if you're porting a design)
-
-Needed only for `just parity` / `scripts/parity_check.py`, which compares a
-brep port against its OpenSCAD original while both are still set on a
-config. Use a **development/nightly build**, not the stable release (the
-stable build can't parse GridFlock's newer language features). Downloads
-(look under "Development Snapshots"): https://openscad.org/downloads.html#snapshots
-
-If your OpenSCAD is simply named `openscad` and is on your `PATH`, you
-don't need to set anything; otherwise point the `OPENSCAD` environment
-variable at it (e.g. `OPENSCAD="/Applications/OpenSCAD.app/Contents/MacOS/OpenSCAD"`).
 
 ---
 
@@ -244,10 +236,6 @@ geometry and tuning knobs described there are unchanged).
   `brep/gridflock_layout.py`'s `validate_supported()` and
   [docs/brep-architecture.md](docs/brep-architecture.md) §5.5 for the exact
   scope boundary.
-- **`config needs both [meta] model and [meta] brep set for parity checking`**
-  — `scripts/parity_check.py` only applies while porting a design (both
-  keys set); none of the shipped configs have `[meta] model` anymore, so
-  there's nothing to compare against. Expected, not a bug.
 - **`uv` downloads Python on first run** — expected; it caches it
   afterward.
 
@@ -274,8 +262,8 @@ STEP comes straight from build123d/OCCT — a true parametric **B-rep**, not
 a tessellated mesh conversion: real planar/conical/cylindrical faces,
 selectable and jointable in Fusion 360, FreeCAD, or any other CAD package.
 See [docs/brep-architecture.md](docs/brep-architecture.md) for how each
-port is validated against its OpenSCAD original (`just parity`) before the
-`.scad` is retired.
+port was originally validated against its OpenSCAD source before that
+source was retired.
 
 ## Customising the design
 

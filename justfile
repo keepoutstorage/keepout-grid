@@ -34,24 +34,6 @@ meshes config:
 brep config=("config/block-3x1.5.toml"):
     uv run brep/keepout_base.py {{config}}
 
-# ---------------------------------------------------------------------------
-# Parity gate — validates a brep port against an OpenSCAD reference while
-# BOTH [meta] model and [meta] brep are set on a config (i.e. during a
-# port, before the .scad is retired). None of the shipped configs have a
-# [meta] model anymore, so these only apply to a future in-progress port.
-# Not tunable — see docs/brep-architecture.md's Constraints section.
-# ---------------------------------------------------------------------------
-
-# compare OpenSCAD vs brep output for a config with BOTH [meta] model and
-# [meta] brep set; fails if max deviation on the foot/pocket region >= 0.05mm
-parity config:
-    uv run scripts/parity_check.py {{config}}
-
-# same, with the baseplate pocket's (different-from-the-block) profile
-# height for the Hausdorff z-cutoff -- see brep/gridfinity_baseplate_profile.py
-parity-baseplate:
-    uv run scripts/parity_check.py {{config}} --profile-height 4.65
-
 # remove generated outputs
 clean:
     rm -rf dist

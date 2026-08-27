@@ -17,7 +17,6 @@ For the *print settings themselves* (the validated PETG recipe and why), see
 | `paho-mqtt` | `bambu_printer.py` (printer control) | `python3 -m pip install --user paho-mqtt` |
 | `ffmpeg` | `bambu_printer.py` camera / timelapse | `brew install ffmpeg` |
 | Bambu Studio (dev build) | `bambu_printer.py slice` | app install |
-| OpenSCAD (dev/nightly build) | only `parity_check.py`, while porting a design (both `[meta] model` and `[meta] brep` set) | see root README.md |
 | A `.env` file | printer credentials (see below) | create it |
 
 ### `.env` (printer credentials — **keep private, gitignored**)
@@ -114,7 +113,6 @@ via `[meta] brep` and produces every format directly from that B-rep solid
 |---|---|
 | `generate.py` | render a config's `brep/<name>.py` (`[meta] brep`) to STEP/STL/OBJ/3MF. A config MAY also set `[meta] model` for a design not yet ported to brep (still OpenSCAD-rendered in that case) |
 | `bambu_3mf.py` | write a Bambu-Studio-compatible 3MF directly from brep piece STLs -- one plate per piece, no bin-packing (brep already emits correctly-shaped, correctly-positioned pieces). Bakes in the magnet-insertion pause when the config's `[floor_magnets]` are enabled |
-| `parity_check.py` | validate a brep port against its OpenSCAD original -- only usable while a config sets BOTH `[meta] model` and `[meta] brep` (i.e. during a port, before the `.scad` is retired) |
 | `pack_plates.py` | split a mesh into segments and bin-pack them onto bed-sized Bambu project `.3mf`s. No longer used by the baseplate (brep already emits separate pieces) -- kept for `make_test_coupon.py`'s workflow (wrapping an arbitrary single test-coupon STL into a printable project), a genuinely separate use case |
 
 These are normally driven through the `justfile` (`just generate <config>` /

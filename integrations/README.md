@@ -70,9 +70,8 @@ add-in/command patterns, but verify the first Import/Update yourself.*
 
 ## OpenSCAD
 
-No adapter -- it remains the baseplate authority (`vendor/gridflock/`) and
-the parity reference for ported models, and can be retired per-model as
-ports prove parity (`just parity`).
+No adapter, and no longer part of this repo's pipeline at all -- every
+shipped model is brep-only now (docs/brep-architecture.md §5.6).
 
 ## Acceptance round trip (docs/brep-architecture.md #5.3)
 
@@ -86,4 +85,4 @@ ports prove parity (`just parity`).
 
 Steps 3-4 need a live Fusion session and are the one part of this repo's
 pipeline that stays manual; everything up through step 2 is what `just
-generate` / `just parity` already automate and gate.
+generate` already automates.

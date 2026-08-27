@@ -109,8 +109,8 @@ keepout-grid/
 │   └── app.py                  ← FastAPI: config+params -> cached gltf/stl/3mf/step
 ├── scripts/
 │   ├── generate.py             ← routes STEP/STL/OBJ/3MF via brep (unconditionally for STEP/3MF)
-│   ├── bambu_3mf.py            ← Bambu-Studio 3MF writer: one plate per piece, no packing (§5.6)
-│   └── parity_check.py         ← OpenSCAD vs brep mesh diff -- dormant until the next port (§5.6)
+│   └── bambu_3mf.py            ← Bambu-Studio 3MF writer: one plate per piece, no packing (§5.6)
+│   (parity_check.py removed §5.7 -- recreate something like it for the next port)
 └── docs/
     └── brep-architecture.md    ← this file
 ```
@@ -318,18 +318,38 @@ not kept as a fallback:
   `models/bottle_holder.scad`** -- deleted; each had a validated brep
   equivalent. `models/` is now empty (kept as a directory for any future
   design that starts OpenSCAD-only, same as before).
-- **Consequence, not a bug:** `scripts/parity_check.py` now has nothing to
-  compare against for any shipped config (it requires both `[meta] model`
-  and `[meta] brep`). It stays fully functional for the NEXT port -- a
-  future design that starts as a `.scad` and gets ported the same way
-  §5.1-5.5 describe -- but is dormant until then. `just parity` /
-  `just parity-baseplate` will error with a clear message if run against a
-  current config, by design.
 - **`pack_plates.py` itself is NOT deleted** -- it has a second, independent
   use (`make_test_coupon.py`'s workflow: wrapping an arbitrary single
   test-coupon STL into a Bambu project) unrelated to the baseplate or
   GridFlock. Its baseplate-segment-splitting path (`split_segments`) is
   simply unused now that nothing calls it.
+- `scripts/parity_check.py` itself was removed shortly after this phase --
+  see §5.7.
+
+### 5.7 `parity_check.py` removed
+
+**Decided 2026-08-27.** With every shipped config brep-only (§5.6),
+`scripts/parity_check.py` had nothing left to compare against -- it
+requires both `[meta] model` and `[meta] brep`, and no config sets `model`
+anymore. Rather than leave a permanently-dormant script in the repo, it was
+deleted, along with the `parity`/`parity-baseplate` `justfile` recipes and
+the OpenSCAD prerequisite everywhere it was the only reason to install
+OpenSCAD (README.md, scripts/README.md, CLAUDE.md).
+
+**This does not weaken the parity requirement itself** -- §6's binding
+constraint ("no port ships without clearing a tight quantitative bar
+against its original") still applies to any FUTURE port. It just means the
+concrete tool needs recreating when that day comes: same idea as
+`parity_check.py` (render both pipelines, two-sided Hausdorff distance on
+the mating region via `trimesh`, 0.05mm threshold, exclude anything
+font-rendering-dependent like engraved numbers from the comparison) --
+`git log` / this repo's history has the original implementation to start
+from rather than reinventing it.
+
+The historical validation numbers earlier in this document (Phase 1's
+0.0027mm, §5.5's 0.012mm, etc.) are unaffected -- they're a record of what
+was measured at the time, not a claim that the tool still exists to
+re-measure them today.
 
 ## 6. Binding constraints
 
@@ -338,7 +358,10 @@ not kept as a fallback:
   be redefined by hand in `brep/` without the desync test of Phase 1 step 2.
 - **The parity gate is not tunable.** If brep output deviates > 0.05 mm from
   the OpenSCAD reference on mating surfaces, the port is wrong — fix the
-  geometry, don't raise the threshold.
+  geometry, don't raise the threshold. (The concrete tool,
+  `scripts/parity_check.py`, was removed once every shipped design was
+  brep-only — §5.7 — but this constraint still binds the next port; recreate
+  it rather than skip validation.)
 - **One geometry implementation per part.** A part lives in `models/` (.scad)
   or `brep/` (.py), never both — except during a port, where the .scad stays
   until parity passes, then is deleted or marked reference-only.
