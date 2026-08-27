@@ -1,0 +1,14 @@
+{
+    "autorun": false,
+    "author": "Keepout Storage",
+    "description": {
+        "": "Import/Update Keepout Storage brep STEP output (dist/*.step) as Fusion bodies. Thin adapter only -- no geometry logic; regenerate via `just generate` first. See docs/brep-architecture.md."
+    },
+    "editEnabled": true,
+    "iconFilename": "",
+    "isAutoRun": false,
+    "isNative": false,
+    "supportedOS": "windows|mac",
+    "type": "addin",
+    "products": ["Fusion"]
+}

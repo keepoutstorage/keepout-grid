@@ -19,9 +19,13 @@
 
 [meta]
 design_name = "billconch-50mm-v1"
-# Render target, repo-relative. The baseplate is our wrapper around GridFlock;
-# it is the ONLY model that depends on GridFlock. See models/baseplate.scad.
-model = "models/baseplate.scad"
+# Render target, repo-relative build123d source (docs/brep-architecture.md).
+# Restricted to the feature set this config uses -- see
+# brep/gridflock_layout.py's validate_supported() for the exact scope
+# boundary. Produces true-B-rep STEP (one piece per physical segment), STL,
+# and a Bambu-Studio-ready 3MF (scripts/bambu_3mf.py) with the
+# magnet-insertion pause baked in.
+brep = "brep/baseplate.py"
 
 # -----------------------------------------------------------------------------
 [grid]
@@ -90,9 +94,13 @@ intersection_puzzle_fit = 1
 # -----------------------------------------------------------------------------
 [floor_magnets]
 # -----------------------------------------------------------------------------
-# NOT a GridFlock parameter block — consumed by the post-generation step
-# scripts/add_floor_magnets.py (via scripts/add_floor_magnets.scad). generate.py
-# deliberately skips this section, so it does not reach OpenSCAD.
+# NOT a GridFlock parameter block -- consumed directly by brep/baseplate.py
+# (brep/gridflock_segment.py's floor_magnet_pockets()), which cuts the
+# pockets into the B-rep solid itself and bakes the print pause into the
+# generated .3mf (scripts/bambu_3mf.py). generate.py deliberately keeps this
+# section out of the flat OpenSCAD/`-D` parameter set (see load_params()),
+# since it reuses key names like `magnet_diameter` that collide with
+# GridFlock's own [magnets] section.
 #
 # Purpose: cut FOUR captive magnet pockets into each printed half (8 total), one
 # near each corner, on the underside. The magnets grab the safe's bare carbon-

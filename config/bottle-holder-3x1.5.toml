@@ -1,0 +1,53 @@
+# =============================================================================
+# Keepout Storage — bottle holder, 3 x 1.5 cells, 50 mm grid
+# =============================================================================
+# First real use case for the fractional (3 x 1.5) base. It spans one full
+# 50 mm row plus the 25 mm half-row at the BACK of the drawer plate.
+#
+# STAGED: right now this renders JUST the base block (bottle_pockets = false),
+# so the platform can be printed and inspected before any bottle geometry is
+# designed. Once a real bottle is measured, set the bottle_* values and flip
+# bottle_pockets = true.
+# =============================================================================
+
+[meta]
+design_name = "bottle-holder-3x1.5"
+# Render target, repo-relative build123d source (docs/brep-architecture.md).
+# Staged exactly like the original .scad by `bottle_pockets`. Produces
+# true-B-rep STEP, STL, and a Bambu-Studio-ready 3MF (scripts/bambu_3mf.py).
+brep = "brep/bottle_holder.py"
+
+# -----------------------------------------------------------------------------
+[grid]
+# -----------------------------------------------------------------------------
+units = [3, 1.5]
+# Which edge the partial (half) cell lands on, per axis. false = high edge.
+# Flip the Y entry if the holder is oriented with its half-cell toward the front.
+partial_first = [false, false]
+
+# -----------------------------------------------------------------------------
+[body]
+# -----------------------------------------------------------------------------
+# Deck thickness in mm — the flat top of the base block.
+deck = 1.2
+
+# Stage gate. false = base block only (current). true = add holder body + pockets.
+bottle_pockets = false
+
+# The following only take effect when bottle_pockets = true. PLACEHOLDERS —
+# measure a real bottle before enabling.
+body_height = 60
+pocket_floor = 1.6
+
+# -----------------------------------------------------------------------------
+[bottles]
+# -----------------------------------------------------------------------------
+# PLACEHOLDERS. bottle_d = bottle diameter + fit clearance.
+bottle_d = 70
+bottle_count = 2
+
+# -----------------------------------------------------------------------------
+[size]
+# -----------------------------------------------------------------------------
+# Only used by pack_plates.py for bin-packing; not passed to the model.
+bed_size = [250, 250]

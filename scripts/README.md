@@ -16,7 +16,8 @@ For the *print settings themselves* (the validated PETG recipe and why), see
 | [`uv`](https://docs.astral.sh/uv) | `generate.py`, `pack_plates.py`, `make_test_coupon.py` (auto-installs their deps) | `curl -LsSf https://astral.sh/uv/install.sh \| sh` |
 | `paho-mqtt` | `bambu_printer.py` (printer control) | `python3 -m pip install --user paho-mqtt` |
 | `ffmpeg` | `bambu_printer.py` camera / timelapse | `brew install ffmpeg` |
-| Bambu Studio (dev build) | `generate.py` (OpenSCAD render) and `bambu_printer.py slice` | app install |
+| Bambu Studio (dev build) | `bambu_printer.py slice` | app install |
+| OpenSCAD (dev/nightly build) | only `parity_check.py`, while porting a design (both `[meta] model` and `[meta] brep` set) | see root README.md |
 | A `.env` file | printer credentials (see below) | create it |
 
 ### `.env` (printer credentials — **keep private, gitignored**)
@@ -102,16 +103,22 @@ python3 scripts/bambu_printer.py slice dist/coupon-plates.3mf coupon.gcode.3mf -
 
 ---
 
-## Model-generation scripts (pre-existing)
+## Model-generation scripts
+
+Per docs/brep-architecture.md: every design renders through build123d, not
+OpenSCAD. `generate.py` calls the `brep/<name>.py` source a config names
+via `[meta] brep` and produces every format directly from that B-rep solid
+-- there's no separate packing or magnet-pocket post-process anymore.
 
 | Script | Purpose |
 |---|---|
-| `generate.py` | render a model to STL/3MF/OBJ/STEP from a `config/*.toml`. Model-agnostic: the target `.scad` is required via `[meta] model`. Driven by `just baseplate` (the plate) or `just meshes` / `just generate <config>` (anything else) |
-| `pack_plates.py` | split a mesh into segments and bin-pack them onto bed-sized Bambu project `.3mf`s (also wraps any single STL into a printable project — used by `make_test_coupon.py`). Model-agnostic |
-| `add_floor_magnets.py` | cut captive floor-magnet pockets into each segment. **BASEPLATE ONLY** — assumes four corner pockets per segment, a seam inferred from plate bounds, and a flat plate of uniform height |
-| `mesh_to_step.py` | convert a mesh to STEP (FreeCAD) |
+| `generate.py` | render a config's `brep/<name>.py` (`[meta] brep`) to STEP/STL/OBJ/3MF. A config MAY also set `[meta] model` for a design not yet ported to brep (still OpenSCAD-rendered in that case) |
+| `bambu_3mf.py` | write a Bambu-Studio-compatible 3MF directly from brep piece STLs -- one plate per piece, no bin-packing (brep already emits correctly-shaped, correctly-positioned pieces). Bakes in the magnet-insertion pause when the config's `[floor_magnets]` are enabled |
+| `parity_check.py` | validate a brep port against its OpenSCAD original -- only usable while a config sets BOTH `[meta] model` and `[meta] brep` (i.e. during a port, before the `.scad` is retired) |
+| `pack_plates.py` | split a mesh into segments and bin-pack them onto bed-sized Bambu project `.3mf`s. No longer used by the baseplate (brep already emits separate pieces) -- kept for `make_test_coupon.py`'s workflow (wrapping an arbitrary single test-coupon STL into a printable project), a genuinely separate use case |
 
-These are normally driven through the `justfile` (`just baseplate` / `just plates` / `just magnets` for the plate; `just meshes <config>` for other models).
+These are normally driven through the `justfile` (`just generate <config>` /
+`just meshes <config>`).
 
 > `pack_plates.py` drops any disjoint body under 5% of the largest body's area.
 > Harmless for single-body parts; watch it if you ever build a multi-body model.
@@ -121,18 +128,20 @@ These are normally driven through the `justfile` (`just baseplate` / `just plate
 ## Recap: how the pieces fit
 
 ```
-                                  ┌─ models/baseplate.scad ──> vendor/gridflock/ ──┐
-config/*.toml ─[meta] model──> generate.py                                          ├─> vendor/gridfinity-rebuilt/
-                                  └─ models/<product>.scad ──> modules/ ────────────┘   (shared engine)
+config/*.toml ─[meta] brep──> generate.py ──> brep/<product>.py ──> keepout_base.py ──┐
+                                                  │                                     ├─> vendor/gridfinity-rebuilt/
+                                                  └─ (baseplate.py also parses)         │   (shared engine, parsed for
+                                                     vendor/gridflock/ constants ────────┘    profile constants only)
                                  │
                                  ▼
-                           dist/*.stl ──pack_plates.py──> dist/*-plates.3mf
-                                                                     │  (edit Metadata/project_settings.config
-                                                                     │   per PRINT-SETTINGS.md)
+                dist/*.step (true B-rep) + dist/*.stl + dist/*.3mf (Bambu project,
+                             pause baked in per [floor_magnets] -- edit
+                             Metadata/project_settings.config per PRINT-SETTINGS.md)
+                                                                     │
                                                                      ▼
                                         bambu_printer.py: slice ─> upload ─> print ─> (magnet pause) ─> resume ─> done
 ```
 
-`generate.py` is model-agnostic — every config names its `.scad` via `[meta] model`.
-Only `models/baseplate.scad` pulls in GridFlock. `add_floor_magnets.py` branches
-off the baseplate path only.
+`generate.py` routes on `[meta] brep` first -- only a config with no brep
+source yet falls back to `[meta] model` (OpenSCAD). None of the shipped
+configs do.

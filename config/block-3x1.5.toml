@@ -16,9 +16,10 @@
 
 [meta]
 design_name = "block-3x1.5"
-# Render target, relative to the repo root. Omit this key to get the default
-# GridFlock baseplate (see billconch-50mm-v1.toml, which has no `model`).
-model = "models/base_block.scad"
+# Render target, repo-relative build123d source (docs/brep-architecture.md).
+# Produces true-B-rep STEP, STL, and a Bambu-Studio-ready 3MF
+# (scripts/bambu_3mf.py).
+brep = "brep/base_block.py"
 
 # -----------------------------------------------------------------------------
 [grid]

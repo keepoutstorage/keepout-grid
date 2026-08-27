@@ -28,42 +28,15 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@v6
 
-      # --- OpenSCAD (development/nightly build — required by GridFlock) ---
-      # Pinned to the OpenSUSE OBS nightly apt repo for Ubuntu 24.04.
-      # For byte-exact reproducibility you can instead download a specific dated
-      # AppImage from https://files.openscad.org/snapshots/ and point OPENSCAD at it.
-      # The exact engine version used is always recorded in dist/BUILD_MANIFEST.txt.
-      - name: Install OpenSCAD nightly
-        run: |
-          set -eux
-          wget -qO- https://files.openscad.org/OBS-Repository-Key.pub \
-            | sudo tee /etc/apt/trusted.gpg.d/obs-openscad-nightly.asc >/dev/null
-          echo 'deb https://download.opensuse.org/repositories/home:/t-paul/xUbuntu_24.04/ ./' \
-            | sudo tee /etc/apt/sources.list.d/openscad.list >/dev/null
-          sudo apt-get update
-          sudo apt-get install -y openscad-nightly xvfb
-
-      # --- FreeCAD (for the STEP export) ---
-      - name: Install FreeCAD
-        run: sudo apt-get install -y freecad
-
-      - name: Resolve FreeCAD CLI binary
-        run: |
-          if command -v freecadcmd >/dev/null; then echo "FREECAD=freecadcmd" >> "$GITHUB_ENV";
-          elif command -v FreeCADCmd >/dev/null; then echo "FREECAD=FreeCADCmd" >> "$GITHUB_ENV";
-          else echo "FREECAD=freecadcmd" >> "$GITHUB_ENV"; fi
-
-      - name: Extract GridFlock puzzle paths (baseplate pipeline)
-        run: |
-          set -eux
-          cd vendor/gridflock && mkdir -p paths && uv run extract_paths.py puzzle.svg paths/puzzle.scad
-
+      # Every shipped config renders via [meta] brep (build123d, true B-rep --
+      # see docs/brep-architecture.md) -- no OpenSCAD/FreeCAD/GridFlock setup
+      # needed. The exact engine versions used are still recorded in
+      # dist/BUILD_MANIFEST.txt (build123d parses the same vendored,
+      # SHA-pinned sources at build time).
       - name: Generate baseplate (all formats)
-        env:
-          OPENSCAD: openscad-nightly
         run: |
           set -eux
-          xvfb-run -a uv run scripts/generate.py "config/${CONFIG}.toml"
+          uv run scripts/generate.py "config/${CONFIG}.toml"
 
       - name: Package
         id: pkg
