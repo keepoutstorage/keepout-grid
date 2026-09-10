@@ -6,6 +6,14 @@ the base blocks / bins / holders that drop into it. Target printer:
 
 Print settings live in [PRINT-SETTINGS.md](PRINT-SETTINGS.md).
 Attribution and upstream pins live in [CREDITS.md](CREDITS.md).
+Any captive-magnet feature (baseplate `[floor_magnets]`, base-block
+`[corner_magnets]`) follows
+[docs/magnet-placement-guidelines.md](docs/magnet-placement-guidelines.md)
+for where a corner magnet sits relative to a part's edges, and bakes a
+print-pause into the generated `.3mf` at that section's `pause_layer` (a
+human-confirmed layer number — see `.claude/skills/step-to-brep/SKILL.md`'s
+pause-layer step — takes priority over the `skin + magnet_thickness +
+depth_clearance` Z estimate `scripts/generate.py` falls back to otherwise).
 
 **Geometry pipeline:** every design (blocks/bins/holders AND the baseplate)
 renders through a canonical build123d B-rep layer (`brep/`) with
@@ -26,6 +34,7 @@ Constraints section is binding.
 keepout-grid/
 ├── config/                 ← INPUT: one TOML per design. Start here.
 ├── brep/                   ← canonical build123d sources, one per product
+│   └── assets/             ← captured static STEP "toppers" for hand-modeled parts (see below)
 ├── modules/                ← OpenSCAD primitives, kept for any FUTURE unported model
 ├── scripts/                ← generation + slicing + print pipeline (see scripts/README.md)
 ├── docs/                   ← design & decision records
@@ -52,7 +61,7 @@ what keeps blocks and plates mating.
 | `vendor/gridflock/` | the engine | GridFlock layout layer. Pinned by SHA. Never edited. Its `.scad` is parsed as TEXT for a couple of layout constants (`brep/gridflock_constants.py`) — never executed. |
 | `brep/gridfinity_profile.py`, `brep/gridfinity_baseplate_profile.py` | the engine | Parse profile constants from the engine at build time — see docs/brep-architecture.md's binding rule: never hand-transcribe one. |
 | `brep/sweep_rounded.py`, `brep/keepout_base.py`, `brep/baseplate_cutter.py` | the profile parsers | Shared geometry primitives (the wall/corner sweep, the block foot, the baseplate pocket cutter). |
-| `brep/<product>.py` | `keepout_base.py` and/or the layout/segment modules | One file per product. `base_block.py`, `bottle_holder.py`, `baseplate.py` (also uses `gridflock_layout.py` + `gridflock_segment.py` for segmentation/chamfer/numbering/magnets). |
+| `brep/<product>.py` | `keepout_base.py` and/or the layout/segment modules | One file per product. `bottle_holder.py`, `dispenser.py`, `baseplate.py` (also uses `gridflock_layout.py` + `gridflock_segment.py` for segmentation/chamfer/numbering/magnets). |
 
 **Two vendored dependencies, deliberately separated.** The engine
 (`vendor/gridfinity-rebuilt/`) is the profile source and mates everything.
@@ -64,7 +73,7 @@ it at runtime.
 
 The shared primitive every product builds on. Upstream Gridfinity only
 takes whole cells; our drawer plate has a 25 mm half-row at the back, so
-blocks need sizes like `[3, 1.5]`. This file supplies that and nothing else:
+blocks need sizes like `[3, 1.5]`:
 
 - `CELL` — 50 mm pitch. **Pitch sets spacing only**; the profile is fixed in
   absolute mm by the engine.
@@ -75,13 +84,34 @@ blocks need sizes like `[3, 1.5]`. This file supplies that and nothing else:
 - `keepout_base_block(units, deck, …)` — feet plus a deck. The blank canvas.
 - `keepout_block_span(units, pitch)` / `keepout_deck_top(deck)` — use these to
   size product geometry rather than recomputing `units * pitch`.
+- `keepout_corner_feet(units, …)` / `corner_magnet_pockets(units, …, cfg)` —
+  the block's 4 outer corners (each with the foot that owns it — always 4,
+  a 1x1 block's single foot owns all four), and one captive magnet-pocket
+  cutter per corner (this file's own analog of `brep/gridflock_segment.py`'s baseplate
+  version — same `[floor_magnets]`-shaped config, no segmentation/seam
+  logic needed for a single block). Any product opts in with
+  `[corner_magnets]` in its config (see `bottle_holder.py`, `dispenser.py`).
+  A multi-piece product names which pieces actually carry pockets in a
+  module-level `MAGNET_PIECES` so `scripts/generate.py` bakes the
+  insertion pause onto only those pieces' plates (dispenser: body, not
+  lid); without it the pause lands on every plate. Placement
+  (the `inset` from each corner's two edges) follows
+  [docs/magnet-placement-guidelines.md](docs/magnet-placement-guidelines.md)
+  — never center a corner magnet in its foot/segment.
+- **Hand-painted supports survive regeneration.** A piece whose supports
+  were painted in Bambu Studio (dispenser lid) has that paint captured once
+  with `scripts/support_paint.py extract` into `config/support-paint/*.json`
+  and named in the config's `[support_paint]` section; `generate.py`
+  re-applies it to the regenerated mesh (exact triangle match — the build
+  stops if the geometry changed, telling you to re-paint and re-extract) and
+  sets that piece to the template's manual support mode per-object.
 
 ### `brep/` products
 
 | File | Status |
 |---|---|
-| `base_block.py` | Working. Blank block; build products on its deck. |
-| `bottle_holder.py` | `bottle_pockets = false` (current config value) renders just the base block — printable. `bottle_pockets = true` adds the holder body + pockets, but `bottle_d`/`bottle_count`/`body_height`/`pocket_floor` are still **placeholder values — measure a real bottle before enabling.** |
+| `bottle_holder.py` | Working — real design. Grid stays parametric; the mount body itself is a static asset (`brep/assets/bottle_mount_top.step`, hand-modeled in Fusion 360 and captured via `scripts/step_import.py split` — see `.claude/skills/step-to-brep/`), fused onto the base block when config sets `[body] top_geometry`. Also cuts a captive magnet pocket into each of its 4 corner feet when `[corner_magnets] enabled = true`. |
+| `dispenser.py` | Working — real design, fully parametric (no asset). Open-top reservoir with a side spout + press-fit lid carrying a threaded spigot; two pieces from one config so body and lid always share `units`. Remodeled from a Fusion 360 reference STEP that was NOT built on our base (see `.claude/skills/step-to-brep/`, remodel path); walls use `keepout_corner_radius()` so wall/deck/foot are one flush surface. Cuts a captive magnet pocket into each of the body's 4 corners when `[corner_magnets] enabled = true` (the lid gets none, and no pause on its plate — `MAGNET_PIECES`). |
 | `baseplate.py` | Working, scope-restricted (see `gridflock_layout.validate_supported()`). Produces one piece per physical segment, with captive floor-magnet pockets when `[floor_magnets] enabled = true`. |
 
 ---
@@ -91,8 +121,8 @@ blocks need sizes like `[3, 1.5]`. This file supplies that and nothing else:
 ```sh
 just generate config/billconch-50mm-v1.toml   # all formats: step, per-segment stl, obj, Bambu-ready 3mf
 just meshes   config/billconch-50mm-v1.toml   # stl/3mf/obj only, no step
-just generate config/block-3x1.5.toml
 just generate config/bottle-holder-3x1.5.toml
+just generate config/dispenser-1x1.toml          # two pieces: body + lid (lid plate-down; its supports are hand-painted, see [support_paint])
 ```
 
 No OpenSCAD/FreeCAD/`just` recipe setup needed for any shipped config — `uv
@@ -142,11 +172,13 @@ footprint, it fits the plate.
   printing, plate walls, Dynamic filler mode, or a Y-axis needing more than
   one segment). Extending this scope is new work, not a bug fix — see
   docs/brep-architecture.md §5.5.
-- **Config tables must be flat**, except `[floor_magnets]` (deliberately
-  excluded from the flat parameter set — see `generate.py`'s
-  `load_params()` — because its key names collide with GridFlock's own
-  `[magnets]` section). `load_params()` flattens one level; a nested
-  `[body.foo]` elsewhere reaches `scad_literal` as a dict and raises
+- **Config tables must be flat**, except `[floor_magnets]` and
+  `[corner_magnets]` (both deliberately excluded from the flat parameter
+  set — see `generate.py`'s `load_params()` — because they share key names
+  like `magnet_diameter` with GridFlock's own `[magnets]` section and,
+  deliberately, with each other), and `[support_paint]` (piece name →
+  captured Bambu support-paint asset, print tooling only — also excluded). `load_params()` flattens one level; a
+  nested `[body.foo]` elsewhere reaches `scad_literal` as a dict and raises
   `TypeError`.
 
 ---

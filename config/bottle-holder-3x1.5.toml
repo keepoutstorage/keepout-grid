@@ -4,18 +4,31 @@
 # First real use case for the fractional (3 x 1.5) base. It spans one full
 # 50 mm row plus the 25 mm half-row at the BACK of the drawer plate.
 #
-# STAGED: right now this renders JUST the base block (bottle_pockets = false),
-# so the platform can be printed and inspected before any bottle geometry is
-# designed. Once a real bottle is measured, set the bottle_* values and flip
-# bottle_pockets = true.
+# Target bottle: Amazon ASIN B0DWMBMC9F. The mount body is a real design for
+# that bottle, hand-modeled in Fusion 360 and captured as a static asset (see
+# [body] top_geometry below) via `scripts/step_import.py split` -- see
+# .claude/skills/step-to-brep/SKILL.md. Only the grid (units/partial_first/
+# deck) is parametric; the mount body itself is not re-derived from these
+# values.
 # =============================================================================
 
 [meta]
 design_name = "bottle-holder-3x1.5"
 # Render target, repo-relative build123d source (docs/brep-architecture.md).
-# Staged exactly like the original .scad by `bottle_pockets`. Produces
-# true-B-rep STEP, STL, and a Bambu-Studio-ready 3MF (scripts/bambu_3mf.py).
+# Produces true-B-rep STEP, STL, and a Bambu-Studio-ready 3MF
+# (scripts/bambu_3mf.py).
 brep = "brep/bottle_holder.py"
+
+# Repo-relative Bambu Studio project_settings.config template, embedded
+# into the generated .3mf (scripts/bambu_3mf.py) -- Bambu Studio auto-loads
+# these as the active process settings the moment the file is opened, no
+# manual paste needed. The shared "supports on, build plate only" variant
+# of the baseplate's validated PETG recipe (PRINT-SETTINGS.md /
+# templates/bambu_project_settings.json): enable_support = 1,
+# support_on_build_plate_only = 1 -- supports only where they'd land on
+# the bed itself, never on the part. Needed here for the tall overhanging
+# back wall (the dispenser lid uses the same template).
+print_settings = "scripts/templates/bambu_project_settings_supports_bed_only.json"
 
 # -----------------------------------------------------------------------------
 [grid]
@@ -31,20 +44,51 @@ partial_first = [false, false]
 # Deck thickness in mm — the flat top of the base block.
 deck = 1.2
 
-# Stage gate. false = base block only (current). true = add holder body + pockets.
-bottle_pockets = false
-
-# The following only take effect when bottle_pockets = true. PLACEHOLDERS —
-# measure a real bottle before enabling.
-body_height = 60
-pocket_floor = 1.6
+# Static top geometry: repo-relative path to the captured mount body
+# (brep/assets/*.step). Omit this key to render just the base block.
+top_geometry = "brep/assets/bottle_mount_top.step"
 
 # -----------------------------------------------------------------------------
-[bottles]
+[corner_magnets]
 # -----------------------------------------------------------------------------
-# PLACEHOLDERS. bottle_d = bottle diameter + fit clearance.
-bottle_d = 70
-bottle_count = 2
+# NOT flattened into the top-level parameter set -- consumed directly by
+# brep/keepout_base.py's corner_magnet_pockets() (see scripts/generate.py's
+# skip_sections, same treatment as the baseplate's [floor_magnets], whose
+# key names these deliberately reuse 1:1).
+#
+# Purpose: one captive magnet pocket in EACH of the block's 4 corner feet
+# (one magnet per corner, not per side) -- same ⌀5x2 N52 captive-pocket
+# spec as the baseplate's own floor magnets.
+enabled = true
+
+magnet_diameter = 5.0
+magnet_thickness = 2.0
+skin = 0.4                 # solid floor left under the magnet (2 layers @ 0.2)
+depth_clearance = 0.03     # extra pocket depth over the magnet
+diameter_clearance = 0.09  # printed pocket = magnet dia + this
+sealed = true              # true = enclosed void (pause-insert); false = open-top + glue
+
+# Distance (mm) from EACH of the two outer edges meeting at a corner to the
+# magnet centre -- see docs/magnet-placement-guidelines.md. 6.0 is this
+# project's standard for the ⌀5 mm spec above (same value the baseplate's
+# own [floor_magnets] inset_north/east/west already use); corner_magnet_
+# pockets() verifies it against the actual smallest corner foot and raises
+# rather than silently breaking through if it's ever too tight.
+inset = 6.0
+
+# With sealed = true, scripts/generate.py bakes a print pause into the
+# generated .3mf, same mechanism as the baseplate's [floor_magnets] pause.
+# Insert all 4 corner magnets when it pauses, then resume. Set
+# sealed = false instead for a post-print glue-in top opening (no pause
+# needed, and pause_layer below is ignored).
+#
+# pause_layer is the human-confirmed layer number (opened dist/*.3mf in
+# Bambu Studio, sliced, stepped through the preview -- see
+# .claude/skills/step-to-brep/SKILL.md's pause-layer step) -- authoritative
+# over the skin+magnet_thickness+depth_clearance estimate (2.43mm, which
+# happens to also land on layer 16 at this config's 0.15mm layer height).
+# Confirmed 2026-09-05: layer 16, matching the estimate exactly.
+pause_layer = 16
 
 # -----------------------------------------------------------------------------
 [size]

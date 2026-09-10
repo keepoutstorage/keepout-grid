@@ -9,7 +9,7 @@ ported, in its `.scad`). An integration's whole job is getting geometry
 Regenerate outputs first:
 
 ```sh
-just generate config/block-3x1.5.toml   # writes dist/block-3x1.5.step (true B-rep, brep/ pipeline)
+just generate config/bottle-holder-3x1.5.toml   # writes dist/bottle-holder-3x1.5.step (true B-rep, brep/ pipeline)
 ```
 
 ## FreeCAD
@@ -26,7 +26,7 @@ source:
 
 ```sh
 # headless
-freecadcmd integrations/freecad_load.py -- config/block-3x1.5.toml
+freecadcmd integrations/freecad_load.py -- config/bottle-holder-3x1.5.toml
 
 # GUI: FreeCAD's bundled Python needs build123d once --
 #   <freecad's python> -m pip install build123d
@@ -75,10 +75,10 @@ shipped model is brep-only now (docs/brep-architecture.md §5.6).
 
 ## Acceptance round trip (docs/brep-architecture.md #5.3)
 
-1. Edit a value in `config/block-3x1.5.toml` (e.g. `deck`).
-2. `just generate config/block-3x1.5.toml`.
+1. Edit a value in `config/bottle-holder-3x1.5.toml` (e.g. `deck`).
+2. `just generate config/bottle-holder-3x1.5.toml`.
 3. In Fusion: **Keepout: Update**, pointed at the regenerated
-   `dist/block-3x1.5.step`.
+   `dist/bottle-holder-3x1.5.step`.
 4. Place a joint on one of the new bodies' foot fillet faces -- it should
    be a single selectable face (conical/cylindrical), not a strip of
    triangles.

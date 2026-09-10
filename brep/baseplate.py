@@ -11,7 +11,7 @@ the exact scope boundary (no puzzle connectors, click latches, magnets,
 thumbscrews, vertical screws, stacked printing, or plate walls; those raise
 NotImplementedError rather than silently building wrong geometry).
 
-Unlike `base_block.py` (one printable piece), a baseplate config typically
+Unlike `bottle_holder.py` (one printable piece), a baseplate config typically
 produces MULTIPLE physical segments (this drawer splits into 2, since the
 plate doesn't fit the printer bed) -- `build()` returns one named piece per
 segment, which `scripts/generate.py`'s already-multi-piece-capable STEP/mesh
@@ -72,7 +72,7 @@ if __name__ == "__main__":
         params["floor_magnets"] = doc["floor_magnets"]
 
     pieces = build(params)
-    outdir = REPO / "dist"
+    outdir = REPO / "dist" / "dev"
     outdir.mkdir(parents=True, exist_ok=True)
     name = config.stem
     for piece_name, part in pieces.items():

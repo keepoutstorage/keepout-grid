@@ -10,3 +10,5 @@ __pycache__/
 .venv/
 # OS
 .DS_Store
+# Bambu Studio CLI slice report (scripts/bambu_printer.py slice writes it in cwd)
+/result.json

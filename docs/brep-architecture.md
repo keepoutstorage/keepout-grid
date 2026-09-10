@@ -96,7 +96,8 @@ keepout-grid/
 │   ├── gridflock_constants.py          ← parses GridFlock's own hardcoded layout literals
 │   ├── sweep_rounded.py                ← shared wall+corner sweep (engine's sweep_rounded(), ported)
 │   ├── keepout_base.py                 ← profile + feet + deck (port of modules/keepout_base.scad)
-│   ├── base_block.py                   ← port of models/base_block.scad
+│   │                                     (base_block.py, the blank-block port that seeded this
+│   │                                      layer, was retired once real products existed)
 │   ├── baseplate_cutter.py             ← baseplate pocket cutter (port of gridfinity-baseplate.scad)
 │   ├── gridflock_layout.py             ← GridFlock segmentation/filler/padding math (scope-restricted)
 │   ├── gridflock_segment.py            ← per-segment geometry (rounded/square corners, chamfer, numbering)
@@ -109,7 +110,7 @@ keepout-grid/
 │   └── app.py                  ← FastAPI: config+params -> cached gltf/stl/3mf/step
 ├── scripts/
 │   ├── generate.py             ← routes STEP/STL/OBJ/3MF via brep (unconditionally for STEP/3MF)
-│   └── bambu_3mf.py            ← Bambu-Studio 3MF writer: one plate per piece, no packing (§5.6)
+│   └── bambu_3mf.py            ← Bambu-Studio 3MF writer: one plate per piece or all on one, no packing (§5.6)
 │   (parity_check.py removed §5.7 -- recreate something like it for the next port)
 └── docs/
     └── brep-architecture.md    ← this file
@@ -161,9 +162,12 @@ faces, not facet strips).
    brep source; `mesh_to_step.py` remains the fallback for configs without a
    brep source (i.e. the baseplate). Reuse the existing param-flattening —
    brep sources take the same flat parameter dict the .scad `-D` flags get.
-2. STEP conventions: one STEP per printable piece + one assembly STEP per
-   design; named solids/components (OCCT writes AP214 names+colors; Fusion
-   and FreeCAD both display them). Follow `../design/`'s existing pattern.
+2. STEP conventions: exactly ONE STEP per design -- the part itself, or
+   for a multi-piece design a compound of the named pieces (OCCT writes
+   AP214 names+colors; Fusion and FreeCAD import one body per solid from
+   the one file). Likewise one STL / OBJ / 3MF per design: `dist/` holds
+   one output set per config, `<design_name>.{step,stl,obj,3mf}`, nothing
+   else. Per-piece meshes only exist as temp inputs to the 3MF writer.
 3. `BUILD_MANIFEST.txt` must record which pipeline (brep vs. mesh-convert)
    produced each output, alongside the existing SHAs.
 4. Port `models/base_block.scad` → `brep/base_block.py` as the first product.
@@ -251,7 +255,7 @@ visually, not by mesh diff.
 **Acceptance (met):** `just parity config/billconch-50mm-v1.toml
 --profile-height 4.65` passes (0.012 mm max deviation, vs. the 0.05 mm
 threshold). `just generate config/billconch-50mm-v1.toml` emits one STEP
-per physical segment plus an assembly STEP, all true B-rep (planar/conical/
+holding both physical segments as named solids, all true B-rep (planar/conical/
 cylindrical faces for the plate/pockets/chamfers; extrusion-surface faces
 for the engraved numbers — expected there, unlike the all-analytic block
 port). The default mesh output (STL/3MF/OBJ, still OpenSCAD-driven) is

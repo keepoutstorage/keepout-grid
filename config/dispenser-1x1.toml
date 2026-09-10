@@ -1,0 +1,154 @@
+# =============================================================================
+# Keepout Storage — dispenser, 1 x 1 cells, 50 mm grid (body + lid)
+# =============================================================================
+# An open-top reservoir on a keepout base block with a side spout (conical
+# guide boss inside the wall, stepped hole through it), plus a press-fit
+# lid carrying a threaded spigot around a central through-passage. Two
+# printable pieces from this one config, so body and lid always agree on
+# footprint -- change `units` and both follow.
+#
+# Fully parametric (brep/dispenser.py). The reference is the hand-modeled
+# Fusion 360 pair ~/Desktop/prints/"1x1 dispenser.step" + "1x1 dispenser lid.step";
+# every number below was measured off that geometry. The one deliberate
+# departure: the wall's outer corner radius is the engine's own
+# BASE_TOP_RADIUS (not the reference's 4.4645 mm), so wall, deck and foot
+# are one flush surface with no ledge at the corners.
+# =============================================================================
+
+[meta]
+design_name = "dispenser-1x1"
+brep = "brep/dispenser.py"
+# Both pieces on ONE plate, at the positions brep/dispenser.py emits them
+# (lid plate-down, parked beside the body), so a single print job makes
+# the pair. The magnet pause (see [corner_magnets]) fires for that plate.
+plate_layout = "single"
+# The validated PETG recipe plus supports ON, build-plate-only. The lid
+# prints plate-down; the only overhangs are the rings over the open well,
+# and those supports are hand-painted (see [support_paint] below), with
+# the lid switched to manual support mode per-object. The body needs none
+# -- brep/dispenser.py's PIECE_PRINT_SETTINGS opts it out per-object
+# (enable_support = 0 on that object in the 3MF). The same table puts
+# seam_position = "back" on both pieces.
+print_settings = "scripts/templates/bambu_project_settings_supports_bed_only.json"
+
+# -----------------------------------------------------------------------------
+[grid]
+# -----------------------------------------------------------------------------
+units = [1, 1]
+partial_first = [false, false]
+
+# -----------------------------------------------------------------------------
+[body]
+# -----------------------------------------------------------------------------
+deck = 1.2
+wall = 2.54
+# Cavity depth above the deck top (the reference's 42.037 above its floor).
+height = 42.037
+
+# Spout, centered on the +X wall. Axis height above the deck top; the guide
+# boss is a 45 deg cone standing off the inner wall face; the hole steps
+# from `spout_counterbore` down to `spout_hole` for the last `spout_skin`.
+spout_z = 14.24
+spout_hole = 3.556
+spout_skin = 1.27
+spout_counterbore = 5.842
+spout_boss_face = 8.382
+spout_boss_protrude = 2.032
+
+# -----------------------------------------------------------------------------
+[lid]
+# -----------------------------------------------------------------------------
+lid_gap = 0.127            # body top -> plate underside when assembled
+lid_plate = 2.54
+skirt_height = 6.35
+skirt_wall = 1.27
+skirt_clearance = 0.02     # per side, skirt outer face -> cavity wall
+nub_radius = 1.0443        # press-fit nub, one per skirt side, protrudes 0.33
+nub_inset = 0.714
+# 45 deg lead-in on the skirt's bottom OUTER edge (the lip that first meets
+# the body's cavity wall): its horizontal (= vertical) size. The rest of the
+# wall stays a flat land at the rim -- 0.635 chamfers the outer half of the
+# 1.27 wall, as the reference does. One planar cut, so it slices the nubs'
+# bottoms flush too. skirt_wall would give a knife edge; 0 disables it.
+skirt_chamfer = 0.635
+
+# Central boss hanging below the plate: an open well (through the plate top)
+# with a threaded spigot standing in it around the through-passage.
+boss_od = 34.29
+boss_depth = 25.654
+well_dia = 29.21
+well_floor = 2.54
+spigot_od = 23.368
+spigot_bore = 15.748
+spigot_height = 14.986
+thread_pitch = 2.5         # right-hand, 60 deg V groove, sharp root
+thread_depth = 0.935
+
+# -----------------------------------------------------------------------------
+[corner_magnets]
+# -----------------------------------------------------------------------------
+# NOT flattened into the top-level parameter set -- consumed directly by
+# brep/keepout_base.py's corner_magnet_pockets() (see scripts/generate.py's
+# skip_sections, same treatment as the baseplate's [floor_magnets], whose
+# key names these deliberately reuse 1:1).
+#
+# Purpose: one captive magnet pocket in EACH of the BODY's 4 corner feet
+# (one magnet per corner, not per side) -- the body is the piece that
+# mounts to the keepout grid; the lid gets none. Same ⌀5x2 N52
+# captive-pocket spec as the baseplate's floor magnets and the bottle
+# holder's corner magnets.
+enabled = true
+
+magnet_diameter = 5.0
+magnet_thickness = 2.0
+skin = 0.4                 # solid floor left under the magnet (2 layers @ 0.2)
+depth_clearance = 0.03     # extra pocket depth over the magnet
+diameter_clearance = 0.09  # printed pocket = magnet dia + this
+sealed = true              # true = enclosed void (pause-insert); false = open-top + glue
+
+# Distance (mm) from EACH of the two outer edges meeting at a corner to the
+# magnet centre -- see docs/magnet-placement-guidelines.md. 6.0 is this
+# project's standard for the ⌀5 mm spec above; corner_magnet_pockets()
+# verifies it against the actual corner foot and raises rather than
+# silently breaking through if it's ever too tight.
+inset = 6.0
+
+# With sealed = true, scripts/generate.py bakes a print pause into the
+# generated .3mf on whichever plate the BODY lands on (brep/dispenser.py's
+# MAGNET_PIECES) -- with [meta] plate_layout = "single" that is the one
+# shared plate, so the lid pauses too at that layer; harmless, nothing to
+# insert on it. Insert all 4 corner magnets when it pauses, then resume.
+# Set sealed = false instead for a post-print glue-in top opening (no
+# pause needed, and pause_layer below is ignored).
+#
+# pause_layer is the layer number the pause fires at (see
+# .claude/skills/step-to-brep/SKILL.md's pause-layer step) -- authoritative
+# over the skin+magnet_thickness+depth_clearance estimate (2.43mm). This
+# pocket spec, layer height (0.15mm, same print_settings template) and
+# foot profile are identical to the bottle holder's, whose layer 16 was
+# confirmed in Bambu Studio on 2026-09-05; a headless slice of this part
+# puts M400 U1 at M73 L16 as well. Re-confirm in the Preview if you change
+# the spec or the template's layer heights.
+pause_layer = 16
+
+# -----------------------------------------------------------------------------
+[support_paint]
+# -----------------------------------------------------------------------------
+# Hand-painted support enforcers, captured once from a Bambu Studio project
+# (scripts/support_paint.py extract) and re-applied to the regenerated
+# lid mesh on every build -- piece name -> asset. Painted 2026-09-08 on the
+# spigot's top annulus (the ring facing down into the open well when the
+# lid prints plate-down). generate.py also sets that piece to the
+# template's manual support mode (tree(manual)) as a per-object setting,
+# so Bambu builds supports only where painted. Every painted triangle must
+# match the regenerated mesh exactly or the build stops: if the lid's
+# geometry changes, regenerate without this entry, re-paint in Bambu
+# Studio, save, and re-extract:
+#   uv run scripts/support_paint.py extract dist/dispenser-1x1.3mf \
+#       --object-name dispenser-1x1-2 --out config/support-paint/dispenser-1x1__dispenser_lid.json
+dispenser_lid = "config/support-paint/dispenser-1x1__dispenser_lid.json"
+
+# -----------------------------------------------------------------------------
+[size]
+# -----------------------------------------------------------------------------
+bed_size = [250, 250]

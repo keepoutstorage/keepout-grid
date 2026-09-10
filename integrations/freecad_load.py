@@ -25,12 +25,12 @@ undo/compare works normally -- delete the stale feature yourself if you
 don't want both.
 
 Usage (headless):
-    freecadcmd integrations/freecad_load.py -- config/block-3x1.5.toml
+    freecadcmd integrations/freecad_load.py -- config/bottle-holder-3x1.5.toml
 
 Usage (FreeCAD GUI Macro):
     Open/activate a document, then either set KEEPOUT_CONFIG in your
     environment before launching FreeCAD, or run this from the Python
-    console with a config path: `load(Path("config/block-3x1.5.toml"))`.
+    console with a config path: `load(Path("config/bottle-holder-3x1.5.toml"))`.
 
 NOTE: developed and syntax-checked without a local FreeCAD install (none is
 present on this machine) -- verify the first run yourself per
@@ -57,7 +57,7 @@ def _config_path() -> Path:
     env = os.environ.get("KEEPOUT_CONFIG")
     if env:
         return Path(env).resolve()
-    return REPO / "config" / "block-3x1.5.toml"
+    return REPO / "config" / "bottle-holder-3x1.5.toml"
 
 
 def load(config_path: Path):

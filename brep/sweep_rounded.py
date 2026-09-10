@@ -17,7 +17,7 @@ see `keepout_base.base_solid()` and `baseplate_cutter.baseplate_cutter_solid()`)
 
 Extracted from `keepout_base.base_solid()`'s wall/corner loop, which passed
 Phase 1's parity gate (0.0027mm vs. the OpenSCAD reference) -- this is a
-pure extraction, not a rewrite; re-run `just parity config/block-3x1.5.toml`
+pure extraction, not a rewrite; the block-vs-OpenSCAD parity gate it originally passed (parity_check.py, since removed) is what proved it
 after any change here.
 """
 from __future__ import annotations

@@ -32,11 +32,12 @@ Fusion 360/FreeCAD), not a mesh conversion.
 config/*.toml                 # the INPUT FILES: one per design (baseplate, blocks, bins)
 brep/                          # canonical build123d sources -- one per product
 brep/baseplate.py               #   the Billconch baseplate (segmentation, pockets, magnets, numbering)
-brep/base_block.py              #   blank Gridfinity base block
-brep/bottle_holder.py           #   bottle holder (staged -- base block only until measured)
+brep/keepout_base.py            #   the base-block primitive every product builds on (feet + deck)
+brep/bottle_holder.py           #   bottle holder (parametric base + captured Fusion body asset)
+brep/dispenser.py               #   dispenser body + lid (fully parametric, remodeled from a reference STEP)
 modules/keepout_base.scad     # OpenSCAD primitives -- still used by any FUTURE unported .scad model
 scripts/generate.py           # config -> brep -> STEP/STL/OBJ/3MF (Bambu project)
-scripts/bambu_3mf.py          # Bambu-Studio-compatible 3MF writer (one plate per piece, optional pause)
+scripts/bambu_3mf.py          # Bambu-Studio-compatible 3MF writer (one plate per piece or all on one, optional pause)
 vendor/gridfinity-rebuilt/    # THE ENGINE (profile source), pinned & vendored — NEVER EDIT
 vendor/gridflock/             # GridFlock layout layer, pinned & vendored — NEVER EDIT (parsed for constants only)
 vendor/.gridflock-sha         # recorded upstream commit pins (one per dependency)
@@ -142,9 +143,13 @@ billconch-50mm-v1.3mf               Bambu Studio PROJECT: one plate per segment,
 BUILD_MANIFEST.txt                  build date, engine versions, pinned commits, per-file SHA-256
 ```
 
-A single-piece design (e.g. `block-3x1.5`, `bottle-holder-3x1.5`) skips the
-per-piece/assembly split — you just get `<name>.step`, `<name>.stl`,
-`<name>.obj`, `<name>.3mf` (one plate).
+Every design gets exactly that one set — `<name>.step`, `<name>.stl`,
+`<name>.obj`, `<name>.3mf` — whether it is one printable piece
+(`bottle-holder-3x1.5`) or several (`dispenser-1x1`: body + lid; the
+baseplate: two segments). A multi-piece STEP holds the pieces as named
+solids; the 3MF gets one plate per piece, or every piece on plate 1 when
+the config sets `[meta] plate_layout = "single"` (the dispenser: body and
+lid print as one job).
 
 Open `BUILD_MANIFEST.txt` to confirm the engine commit pins that were used.
 
@@ -160,20 +165,22 @@ config is chosen by `[meta] brep`:
 
 ```toml
 [meta]
-design_name = "block-3x1.5"
-brep = "brep/base_block.py"        # required — the repo-relative build123d source
+design_name = "bottle-holder-3x1.5"
+brep = "brep/bottle_holder.py"     # required — the repo-relative build123d source
 
 [grid]
 units = [3, 1.5]                   # cells; fractional sizes are supported
 ```
 
 ```sh
-just generate config/block-3x1.5.toml
+just generate config/bottle-holder-3x1.5.toml
+just generate config/dispenser-1x1.toml
 ```
 
 The `1.5` is the point: it spans one full 50 mm row plus the 25 mm
 half-row at the back of the drawer plate. Upstream Gridfinity generators
-only do whole cells.
+only do whole cells. (Need a blank block to test fit? Any product config
+works for that -- `just brep config/<any>.toml` builds just its base.)
 
 **To add a product**, write `brep/<name>.py` (call `keepout_base_block()`
 and add your own top geometry via build123d — see `brep/bottle_holder.py`

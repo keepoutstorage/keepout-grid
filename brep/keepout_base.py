@@ -33,6 +33,8 @@ from pathlib import Path
 from build123d import (
     Align,
     Box,
+    Cone,
+    Cylinder,
     Part,
     Pos,
     RectangleRounded,
@@ -146,6 +148,22 @@ def base_solid(top_dimensions: tuple[float, float]) -> Part:
     return shell + inner
 
 
+def _foot_layout(
+    units: tuple[float, float],
+    pitch: tuple[float, float],
+    partial_first: tuple[bool, bool],
+) -> tuple[list[float], list[float], list[float], list[float]]:
+    """Per-cell widths (wx, wy) and cumulative offsets (ox, oy) along X/Y --
+    the layout keepout_feet() and keepout_corner_feet() both place feet
+    from.
+    """
+    fx = cell_split(units[0], partial_first[0])
+    fy = cell_split(units[1], partial_first[1])
+    wx = [f * pitch[0] for f in fx]
+    wy = [f * pitch[1] for f in fy]
+    return wx, wy, _cumsum(wx), _cumsum(wy)
+
+
 def keepout_feet(
     units: tuple[float, float],
     pitch: tuple[float, float] = CELL,
@@ -160,12 +178,7 @@ def keepout_feet(
     if not (pitch[0] > 0 and pitch[1] > 0):
         raise ValueError(f"keepout_feet: pitch must be positive, got {pitch!r}")
 
-    fx = cell_split(units[0], partial_first[0])
-    fy = cell_split(units[1], partial_first[1])
-    wx = [f * pitch[0] for f in fx]
-    wy = [f * pitch[1] for f in fy]
-    ox = _cumsum(wx)
-    oy = _cumsum(wy)
+    wx, wy, ox, oy = _foot_layout(units, pitch, partial_first)
 
     feet = []
     for i in range(len(wx)):
@@ -186,6 +199,145 @@ def keepout_feet(
     return result
 
 
+@dataclass(frozen=True)
+class CornerFoot:
+    """One of the block's 4 outer corners, plus the foot that owns it.
+    `corner_x`/`corner_y` is the block's overall outer corner point (which
+    is also that foot's own outer corner, since a corner foot sits at the
+    block's edge). `inward_x`/`inward_y` is the +1/-1 unit direction from
+    that corner back toward the block's center, for offsetting a fixture
+    inward by a standard inset (see docs/magnet-placement-guidelines.md)
+    without re-deriving which side of the block this corner is on. On an
+    axis with a single cell, two corners share the same foot (`cx`/`cy`/
+    `foot_w`/`foot_h` repeat) -- a 1x1 block has one foot but still four
+    corners.
+    """
+
+    cx: float
+    cy: float
+    foot_w: float
+    foot_h: float
+    corner_x: float
+    corner_y: float
+    inward_x: float
+    inward_y: float
+
+
+def keepout_corner_feet(
+    units: tuple[float, float],
+    pitch: tuple[float, float] = CELL,
+    partial_first: tuple[bool, bool] = (False, False),
+) -> list[CornerFoot]:
+    """The block's 4 outer corners, each with the foot at that corner (the
+    first/last cell along each axis). ALWAYS 4 entries: a block with a
+    single cell along an axis has the same foot at both of that axis's
+    corners, and each corner still gets its own entry (so a 1x1 block's
+    one foot yields four corners, one per magnet) -- the entries differ
+    only in `corner_*`/`inward_*`.
+    """
+    wx, wy, ox, oy = _foot_layout(units, pitch, partial_first)
+    corners = []
+    for is_first_x, i in ((True, 0), (False, len(wx) - 1)):
+        foot_w = wx[i] - _GAP[0]
+        cx = ox[i] + wx[i] / 2
+        corner_x = cx - foot_w / 2 if is_first_x else cx + foot_w / 2
+        inward_x = 1.0 if is_first_x else -1.0
+        for is_first_y, j in ((True, 0), (False, len(wy) - 1)):
+            foot_h = wy[j] - _GAP[1]
+            cy = oy[j] + wy[j] / 2
+            corner_y = cy - foot_h / 2 if is_first_y else cy + foot_h / 2
+            inward_y = 1.0 if is_first_y else -1.0
+            corners.append(
+                CornerFoot(cx, cy, foot_w, foot_h, corner_x, corner_y, inward_x, inward_y)
+            )
+    return corners
+
+
+def corner_magnet_pockets(
+    units: tuple[float, float],
+    pitch: tuple[float, float] = CELL,
+    partial_first: tuple[bool, bool] = (False, False),
+    cfg: dict | None = None,
+) -> list[Part]:
+    """One captive magnet-pocket cutter per block corner (`keepout_corner_feet`
+    -- always 4, even on a 1x1 block whose single foot owns all four corners)
+    -- this file's own analog of `brep/gridflock_segment.py`'s
+    `floor_magnet_pockets()`: the same captive-pocket mechanics (a thin
+    `skin` left below the magnet, solid cap above -- insert during a print
+    pause, the printer bridges the cap closed; `sealed=false` instead cuts
+    through with a chamfered mouth for dropping a magnet in from above) but
+    positioned at each of THIS block's own corner feet, since a base block
+    has no segmentation/seam to reason about the way a baseplate segment
+    does. Deliberately reuses the `[floor_magnets]` config keys 1:1 (see
+    `scripts/generate.py`'s `skip_sections`) so a product can drop in the
+    exact same magnet spec.
+
+    Each magnet sits `inset` mm in from BOTH outer edges meeting at that
+    corner (a true corner placement, not centered in the foot) -- see
+    docs/magnet-placement-guidelines.md for why and how `inset`'s 6.0 mm
+    default was chosen. Every cutter is additionally verified to stay fully
+    inside its own foot (the profile tapers with height -- see
+    `base_solid()`) before being returned; a magnet spec/inset too large
+    for the smallest corner foot raises rather than silently punching
+    through the foot's outer wall.
+    """
+    cfg = cfg or {}
+    magnet_dia = cfg.get("magnet_diameter", 5.0)
+    magnet_thickness = cfg.get("magnet_thickness", 2.0)
+    skin = cfg.get("skin", 0.4)
+    depth_clearance = cfg.get("depth_clearance", 0.03)
+    diameter_clearance = cfg.get("diameter_clearance", 0.09)
+    sealed = cfg.get("sealed", True)
+    open_mouth_chamfer = cfg.get("open_mouth_chamfer", 0.4)
+    min_cap = cfg.get("min_cap", 0.8)
+    inset = cfg.get("inset", 6.0)
+
+    cavity_bottom = skin
+    cavity_h = magnet_thickness + depth_clearance
+    cavity_top = cavity_bottom + cavity_h
+    if cavity_top + min_cap > _BPH:
+        raise ValueError(
+            f"corner_magnets: cavity too deep: skin+magnet_thickness+depth_clearance="
+            f"{cavity_top} mm leaves less than min_cap={min_cap} mm of cap under a "
+            f"{_BPH} mm foot (BASE_PROFILE_HEIGHT). Reduce magnet_thickness/skin."
+        )
+
+    d = magnet_dia + diameter_clearance
+    cuts = []
+    for cf in keepout_corner_feet(units, pitch, partial_first):
+        mx = cf.corner_x + cf.inward_x * inset
+        my = cf.corner_y + cf.inward_y * inset
+        if sealed:
+            cut = Pos(mx, my, cavity_bottom) * Cylinder(
+                d / 2, cavity_h, align=(Align.CENTER, Align.CENTER, Align.MIN)
+            )
+        else:
+            through_h = _BPH - cavity_bottom
+            through = Pos(mx, my, cavity_bottom) * Cylinder(
+                d / 2, through_h, align=(Align.CENTER, Align.CENTER, Align.MIN)
+            )
+            cone_h = open_mouth_chamfer + 0.01
+            cone = Pos(mx, my, _BPH - open_mouth_chamfer) * Cone(
+                d / 2, d / 2 + open_mouth_chamfer, cone_h,
+                align=(Align.CENTER, Align.CENTER, Align.MIN),
+            )
+            cut = through + cone
+
+        foot = Pos(cf.cx, cf.cy, 0) * base_solid((cf.foot_w, cf.foot_h))
+        leftover = cut - foot
+        if leftover.volume > 1e-6:
+            raise ValueError(
+                f"corner_magnets: pocket at ({mx:.1f}, {my:.1f}) (inset={inset} mm "
+                f"from foot at {cf.corner_x:.1f},{cf.corner_y:.1f}) is not fully "
+                f"contained in its {cf.foot_w:.1f}x{cf.foot_h:.1f} mm foot -- it "
+                "would break through the foot's outer wall. Reduce inset/"
+                "magnet_diameter/diameter_clearance -- see "
+                "docs/magnet-placement-guidelines.md."
+            )
+        cuts.append(cut)
+    return cuts
+
+
 def keepout_block_span(
     units: tuple[float, float], pitch: tuple[float, float] = CELL
 ) -> tuple[float, float]:
@@ -196,6 +348,15 @@ def keepout_block_span(
 def keepout_deck_top(deck: float = 1.2) -> float:
     """Z of the base block's top face. Port of `keepout_deck_top()`."""
     return _BPH + deck
+
+
+def keepout_corner_radius() -> float:
+    """Outer corner radius of a block's deck footprint: BASE_TOP_RADIUS,
+    parsed from the engine. A product that extrudes its own walls up from
+    the deck sizes their corners with this so the wall is flush with the
+    base (see brep/dispenser.py) -- it never hand-transcribes the number.
+    """
+    return _BTR
 
 
 def keepout_base_block(
@@ -225,10 +386,11 @@ class BlockConfig:
 
 
 def load_block_config(config_path: Path) -> BlockConfig:
-    """Read the `[grid]`/`[body]` keys a base-block TOML config sets, e.g.
-    config/block-3x1.5.toml. Only understands the subset `base_block.scad`
-    itself uses -- this is a Phase 1 convenience for parity_check.py, not a
-    general config loader (that's scripts/generate.py's job; see Phase 2).
+    """Read just the `[grid]`/`[body]` keys every base-block product's TOML
+    config sets (units, partial_first, deck) -- enough to build the blank
+    block under any product, e.g. config/bottle-holder-3x1.5.toml, for the
+    dev entry point below. Not a general config loader (that's
+    scripts/generate.py's job).
     """
     with open(config_path, "rb") as f:
         doc = tomllib.load(f)
@@ -250,8 +412,8 @@ if __name__ == "__main__":
 
     from build123d import export_step, export_stl
 
-    config = Path(sys.argv[1]) if len(sys.argv) > 1 else REPO / "config" / "block-3x1.5.toml"
-    outdir = REPO / "dist"
+    config = Path(sys.argv[1]) if len(sys.argv) > 1 else REPO / "config" / "bottle-holder-3x1.5.toml"
+    outdir = REPO / "dist" / "dev"
     outdir.mkdir(parents=True, exist_ok=True)
     name = config.stem
 

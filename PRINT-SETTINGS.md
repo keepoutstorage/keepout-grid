@@ -3,7 +3,16 @@
 **Validated 2026-07-18 on the Bambu Lab X1 Carbon (0.4 mm nozzle, Textured PEI plate).**
 This is the canonical, working recipe for printing the Billconch baseplates in PETG. The
 `dist/*.3mf` files are gitignored (generated), so **this file is the source of truth for the
-slicer settings.** Apply these to `Metadata/project_settings.config` inside the plate `.3mf`.
+slicer settings.**
+
+**Baked into `scripts/templates/bambu_project_settings.json`** (embedded automatically by
+`scripts/bambu_3mf.py`/`generate.py` into every generated `.3mf`'s `Metadata/project_settings.config`
+-- Bambu Studio auto-loads it the moment the file is opened, no manual edit needed). Until
+2026-09-06 that template still had the stock, pre-fix "0.08mm Extra Fine" values (450 mm/s infill,
+no volumetric cap) despite this doc -- if a `.3mf` you already have opens with "0.08mm Extra Fine"
+selected, regenerate it (`just generate <config>`) rather than trusting an old copy. A product
+needing different settings (e.g. `config/bottle-holder-3x1.5.toml`'s supports-on-plate-only) sets
+its own `[meta] print_settings` template derived from this one -- see that config's comments.
 
 ## The one setting that mattered most
 The stock 0.08 mm "Extra Fine" profile printed PETG at **350–450 mm/s (12–16 mm³/s)** — faster
@@ -34,8 +43,37 @@ meltable rate.
 at **layer 16 (Z 2.43 mm @ 0.15 mm)**. This is where the **floor magnets get inserted** — the print
 pauses, you drop the magnets into the pockets, then resume. It is not a bug.
 
+## Supports (PETG) — `bambu_project_settings_supports_bed_only.json`
+The supports template (`scripts/templates/bambu_project_settings_supports_bed_only.json`) is the
+recipe above plus supports ON, build-plate-only, used by the bottle holder and the dispenser
+(the dispenser body opts out per-object via `PIECE_PRINT_SETTINGS`). Its support tuning, set
+2026-09-07 from what has worked for PETG in practice (not as clean to remove as PLA, but reliable):
+
+| Bambu Studio label | Key | Value | Stock |
+|---|---|---|---|
+| Top Z distance | `support_top_z_distance` | **0.28** | 0.08 |
+| Bottom Z distance | `support_bottom_z_distance` | **0.28** | 0.08 |
+| Support/object XY distance | `support_object_xy_distance` | **0.45** | 0.35 |
+| Top interface spacing | `support_interface_spacing` | **0** | 0.5 |
+
+Remember the gotcha in `scripts/README.md`: a key changed in the template only reaches the GUI if it
+is also listed in `different_settings_to_system` (it is, for all four). Confirm with a headless slice
+and grep the gcode's `; support_* = ...` block, per the workflow below.
+
+**Painted supports (dispenser lid).** The lid's supports are hand-painted enforcers (on the spigot's
+top ring, facing down into the open well when the lid prints plate-down) with the lid in manual
+support mode, so nothing else on it gets supported. Painted once in Bambu Studio on 2026-09-08 and
+captured with `scripts/support_paint.py extract` into `config/support-paint/`; `generate.py`
+re-applies the paint to every regenerated lid and sets `support_type = tree(manual)` on that object.
+If you re-paint: save the project, re-run `extract` (the exact command is in
+`config/dispenser-1x1.toml`'s `[support_paint]` comments). Note that saving from Bambu Studio 02.08
+also reverted `retraction_length`, `retract_before_wipe`, `z_hop`/`z_hop_types` in that project to
+the machine preset's values -- the template's own values were not touched, but do not copy those
+keys back from a saved project.
+
 ## Workflow (headless, avoids Bambu Studio clobbering settings)
-1. Edit `Metadata/project_settings.config` in the `.3mf` with the values above.
+1. `just generate <config>` — the values above are already embedded in the generated `.3mf`
+   (see the note above); no manual edit step.
 2. Slice headlessly: `BambuStudio --slice 1 --outputdir <ABS_DIR> --export-3mf out.gcode.3mf in.3mf`
    (`--outputdir .` fails — use an absolute dir).
 3. Validate the gcode's own `; key = value` config block + actual feedrates before printing.
